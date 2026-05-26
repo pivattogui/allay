@@ -1,13 +1,13 @@
-# Allay - Docker Compose
+# Allay - Production Compose
 #
-# Usage:
-#   docker compose up -d              # Start all (dev)
-#   docker compose up -d postgres     # Start database only
-#   docker compose logs -f backend    # Follow backend logs
-#   docker compose down               # Stop all
+# Self-hosting quick start:
+#   curl -O https://raw.githubusercontent.com/pivattogui/allay/main/docker-compose.yml
+#   curl -O https://raw.githubusercontent.com/pivattogui/allay/main/.env.example
+#   mv .env.example .env
+#   # Edit .env: set JWT_SECRET and DB_PASSWORD
+#   docker compose up -d
 #
-# Production:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Open http://localhost:8080 (or whatever ALLAY_PORT is) and create your admin.
 
 services:
   postgres:
@@ -15,57 +15,35 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-allay}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-allay}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       POSTGRES_DB: ${DB_NAME:-allay}
-    ports:
-      - "${DB_PORT:-5432}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-allay}"]
       interval: 10s
       timeout: 5s
       retries: 5
+    profiles: ["", "with-db"]
 
-  backend:
-    build:
-      context: ./backend
-      target: development
+  allay:
+    image: ghcr.io/pivattogui/allay:${ALLAY_VERSION:-latest}
     restart: unless-stopped
     ports:
-      - "${BACKEND_PORT:-3000}:3000"
+      - "${ALLAY_PORT:-8080}:3000"
       - "${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}:${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}"
     environment:
-      NODE_ENV: development
-      PORT: 3000
-      DATABASE_URL: postgresql://${DB_USER:-allay}:${DB_PASSWORD:-allay}@postgres:5432/${DB_NAME:-allay}
-      JWT_SECRET: ${JWT_SECRET:-development-secret-change-in-production}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${DB_USER:-allay}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-allay}}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (min 16 chars)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
-      DATA_DIR: /app/data
+      ALLAY_PUBLIC_ORIGIN: ${ALLAY_PUBLIC_ORIGIN:-}
       MC_PORT_MIN: ${MC_PORT_MIN:-25565}
       MC_PORT_MAX: ${MC_PORT_MAX:-25575}
+      DATA_DIR: /app/data
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
-      - ./backend:/app
-      - /app/node_modules
-      - ./data:/app/data
+      - ./data/allay:/app/data
     depends_on:
       postgres:
         condition: service_healthy
-
-  frontend:
-    build:
-      context: ./frontend
-      target: development
-    restart: unless-stopped
-    ports:
-      - "${FRONTEND_PORT:-5173}:5173"
-    environment:
-      VITE_API_URL: http://backend:3000
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    depends_on:
-      - backend
-
-volumes:
-  pgdata:
+        required: false
