@@ -35,4 +35,4 @@ mix check
 docker build -t allay-backend .
 ```
 
-The image requires `DATABASE_URL`, `SECRET_KEY_BASE`, and `FRONTEND_ORIGIN` at runtime. It runs database migrations before starting the release.
+The image requires `DATABASE_URL`, `SECRET_KEY_BASE`, and `FRONTEND_ORIGIN` at runtime. `DATABASE_URL_FILE` and `SECRET_KEY_BASE_FILE` may be used instead of their direct counterparts when the values are mounted as secrets. The image runs database migrations before starting the release.

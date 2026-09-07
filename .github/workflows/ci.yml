@@ -30,6 +30,9 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Validate Docker Compose configuration
+        working-directory: .
+        run: docker compose config --quiet
 
   test-frontend:
     name: Test Frontend
