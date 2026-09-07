@@ -34,11 +34,14 @@ RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
 ENV LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 WORKDIR /app
 COPY --from=elixir-builder /app/_build/prod/rel/allay ./
-RUN useradd -r -u 1000 allay && mkdir -p /app/data && chown -R allay:allay /app
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN useradd -r -u 1000 allay \
+ && mkdir -p /app/data \
+ && chmod 0755 /app/docker-entrypoint.sh \
+ && chown -R allay:allay /app
 USER allay
 ENV DATA_DIR=/app/data PHX_SERVER=true PORT=4000
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS http://localhost:4000/health || exit 1
-# migrate on boot then start
-ENTRYPOINT ["/bin/sh", "-c", "bin/allay eval 'Allay.Release.migrate()' && exec bin/allay start"]
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

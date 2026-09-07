@@ -1,0 +1,81 @@
+name: allay
+
+services:
+  init-secrets:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+
+        if [ ! -s /run/allay/postgres_password ]; then
+          od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > /run/allay/postgres_password
+        fi
+
+        if [ ! -s /run/allay/secret_key_base ]; then
+          od -An -N64 -tx1 /dev/urandom | tr -d ' \n' > /run/allay/secret_key_base
+        fi
+
+        postgres_password="$$(cat /run/allay/postgres_password)"
+        printf 'ecto://allay:%s@postgres:5432/allay' "$${postgres_password}" > /run/allay/database_url
+        chmod 0444 /run/allay/postgres_password /run/allay/secret_key_base /run/allay/database_url
+    volumes:
+      - secrets:/run/allay
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: allay
+      POSTGRES_PASSWORD_FILE: /run/allay/postgres_password
+      POSTGRES_DB: allay
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - secrets:/run/allay:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U allay -d allay"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  backend:
+    image: ghcr.io/pivattogui/allay-backend:${ALLAY_VERSION:-latest}
+    environment:
+      DATABASE_URL_FILE: /run/allay/database_url
+      SECRET_KEY_BASE_FILE: /run/allay/secret_key_base
+      FRONTEND_ORIGIN: ${ALLAY_ORIGIN:-http://localhost:8080}
+      ALLAY_PUBLIC_ORIGIN: ${ALLAY_ORIGIN:-http://localhost:8080}
+      MC_PORT_MIN: ${MC_PORT_MIN:-25565}
+      MC_PORT_MAX: ${MC_PORT_MAX:-25575}
+      POOL_SIZE: ${POOL_SIZE:-10}
+    ports:
+      - "${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}:${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}"
+    volumes:
+      - allay_data:/app/data
+      - secrets:/run/allay:ro
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/pivattogui/allay-frontend:${ALLAY_VERSION:-latest}
+    ports:
+      - "${ALLAY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  allay_data:
+  postgres_data:
+  secrets:
