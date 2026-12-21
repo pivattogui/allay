@@ -140,6 +140,7 @@ export interface CreateServerData {
   port: number
   ramMinMb: number
   ramMaxMb: number
+  eulaAccepted: boolean
 }
 
 export async function createServer(data: CreateServerData): Promise<Server> {

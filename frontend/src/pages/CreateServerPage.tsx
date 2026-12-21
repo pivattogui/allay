@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { useCreateServer } from '@/hooks/useServerActions'
@@ -31,6 +33,7 @@ export function CreateServerPage() {
   // Port range from system config
   const [portRange, setPortRange] = useState({ min: 25565, max: 25575 })
   const [ramLimit, setRamLimit] = useState(SERVER_RAM_LIMIT_MB)
+  const [isEulaAccepted, setIsEulaAccepted] = useState(false)
 
   // Server types fetched from API
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
@@ -129,6 +132,11 @@ export function CreateServerPage() {
       return
     }
 
+    if (!isEulaAccepted) {
+      toast.error('Accept the Minecraft EULA to create a server')
+      return
+    }
+
     try {
       await createServerMutation.mutateAsync({
         name: name.trim(),
@@ -137,11 +145,12 @@ export function CreateServerPage() {
         port: portNum,
         ramMinMb: ramMinNum,
         ramMaxMb: ramMaxNum,
+        eulaAccepted: isEulaAccepted,
       })
       toast.success('Server created successfully')
       navigate('/servers')
-    } catch {
-      toast.error('Failed to create server')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to create server')
     }
   }
 
@@ -292,6 +301,28 @@ export function CreateServerPage() {
               </div>
             </CardContent>
           </Card>
+
+          <div className="flex items-start gap-3 rounded-lg border border-border p-4">
+            <Checkbox
+              id="eula"
+              checked={isEulaAccepted}
+              onCheckedChange={setIsEulaAccepted}
+              disabled={loading}
+              className="mt-0.5"
+            />
+            <Label htmlFor="eula" className="text-sm font-normal leading-relaxed">
+              I accept the{' '}
+              <a
+                href="https://aka.ms/MinecraftEULA"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 text-foreground"
+              >
+                Minecraft End User License Agreement
+              </a>
+              . Allay writes <code>eula=true</code> to the server on my behalf.
+            </Label>
+          </div>
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3">

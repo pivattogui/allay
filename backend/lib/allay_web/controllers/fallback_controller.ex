@@ -27,6 +27,15 @@ defmodule AllayWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :eula_not_accepted}) do
+    error(
+      conn,
+      :bad_request,
+      "The Minecraft EULA (https://aka.ms/MinecraftEULA) must be accepted to create a server",
+      "EULA_NOT_ACCEPTED"
+    )
+  end
+
   # 400, not 401: the client treats any authenticated 401 as an expired
   # session and would sign the user out for a typo.
   def call(conn, {:error, :invalid_current_password}) do

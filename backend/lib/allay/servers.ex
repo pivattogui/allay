@@ -58,12 +58,18 @@ defmodule Allay.Servers do
   end
 
   @doc """
-  Provisions a new server. Delegates to `Allay.Servers.Provisioner`.
+  Provisions a new server. Delegates to `Allay.Servers.Provisioner` once
+  `attrs` carries `eula_accepted: true`; otherwise `{:error, :eula_not_accepted}`.
 
   `opts` accepts `:data_dir` to override the configured data directory (tests).
   """
   def create_server(%Scope{} = scope, attrs, opts \\ []) do
-    Provisioner.provision(scope, attrs, opts)
+    # Provisioning writes eula=true on the user's behalf, which is only
+    # legitimate after they accepted the Minecraft EULA themselves.
+    case Map.pop(attrs, :eula_accepted) do
+      {true, provision_attrs} -> Provisioner.provision(scope, provision_attrs, opts)
+      _not_accepted -> {:error, :eula_not_accepted}
+    end
   end
 
   @doc "Lists entries in a directory within a server's sandboxed filesystem."
