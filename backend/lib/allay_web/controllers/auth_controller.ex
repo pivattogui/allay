@@ -36,6 +36,21 @@ defmodule AllayWeb.AuthController do
     {:error, :missing_credentials}
   end
 
+  def change_password(conn, %{"currentPassword" => current, "newPassword" => new})
+      when is_binary(current) and is_binary(new) do
+    user = conn.assigns.current_scope.user
+    ["Bearer " <> token] = get_req_header(conn, "authorization")
+    throttle_key = {:password, ClientIp.from_conn(conn)}
+
+    with :ok <- LoginThrottle.check(throttle_key),
+         {:ok, _user} <-
+           record_outcome(throttle_key, Accounts.change_password(user, current, new, token)) do
+      json(conn, %{message: "Password changed; other sessions were signed out"})
+    end
+  end
+
+  def change_password(_conn, _params), do: {:error, :missing_credentials}
+
   def logout(conn, _params) do
     ["Bearer " <> token] = get_req_header(conn, "authorization")
     :ok = Accounts.delete_user_api_token(token)

@@ -27,6 +27,12 @@ defmodule AllayWeb.FallbackController do
     )
   end
 
+  # 400, not 401: the client treats any authenticated 401 as an expired
+  # session and would sign the user out for a typo.
+  def call(conn, {:error, :invalid_current_password}) do
+    error(conn, :bad_request, "Current password is incorrect", "INVALID_CURRENT_PASSWORD")
+  end
+
   def call(conn, {:error, :invalid_credentials}) do
     conn
     |> put_status(:unauthorized)

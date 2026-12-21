@@ -144,6 +144,12 @@ Stop the stack without deleting its data:
 docker compose down
 ```
 
+To change the administrator password, use **Change password** in the sidebar. If the password is lost, reset it from the host; every session is signed out:
+
+```bash
+docker compose exec backend bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
+```
+
 The configured `MC_PORT_MIN` through `MC_PORT_MAX` range is published for managed Minecraft servers. The defaults expose TCP ports `25565` through `25575`.
 
 ### Native development

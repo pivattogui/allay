@@ -124,6 +124,40 @@ defmodule AllayWeb.AuthControllerTest do
     end
   end
 
+  describe "PUT /api/auth/password" do
+    setup %{conn: conn} do
+      user = user_fixture()
+      token = Accounts.create_user_api_token(user)
+      %{user: user, authed: put_req_header(conn, "authorization", "Bearer #{token}")}
+    end
+
+    test "changes the password and keeps the session", %{authed: authed, user: user} do
+      conn =
+        put(authed, ~p"/api/auth/password", %{
+          "currentPassword" => valid_password(),
+          "newPassword" => "brand-new-pass"
+        })
+
+      assert json_response(conn, 200)
+      assert json_response(get(authed, ~p"/api/auth/me"), 200)
+      assert {:ok, _} = Accounts.authenticate_user(user.username, "brand-new-pass")
+    end
+
+    test "400 (not 401) for a wrong current password", %{authed: authed} do
+      conn =
+        put(authed, ~p"/api/auth/password", %{
+          "currentPassword" => "wrong-password",
+          "newPassword" => "brand-new-pass"
+        })
+
+      assert %{"code" => "INVALID_CURRENT_PASSWORD"} = json_response(conn, 400)
+    end
+
+    test "401 without a token", %{conn: conn} do
+      assert json_response(put(conn, ~p"/api/auth/password", %{}), 401)
+    end
+  end
+
   describe "brute-force throttling" do
     setup do
       previous = Application.get_env(:allay, Allay.Accounts.LoginThrottle)
