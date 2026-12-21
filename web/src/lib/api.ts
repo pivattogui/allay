@@ -1,5 +1,5 @@
 import type { Backup, Server } from '../types/server'
-import { backendUrl, currentAuthToken, backendFetch as fetch } from './backend'
+import { currentAuthToken, backendFetch as fetch } from './backend'
 
 export function getAuthHeaders(): HeadersInit {
   const token = currentAuthToken()
@@ -339,7 +339,7 @@ export function analyzeImport(
     xhr.addEventListener('error', () => reject(new Error('Upload failed')))
     xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
 
-    xhr.open('POST', backendUrl(`/api/backups/${serverId}/import/analyze`))
+    xhr.open('POST', `/api/backups/${serverId}/import/analyze`)
     const token = currentAuthToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')

@@ -16,7 +16,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBackups, useCreateBackup, useDeleteBackup, useRestoreBackup } from '@/hooks/useBackups'
 import { getAuthHeaders } from '@/lib/api'
-import { backendUrl, backendFetch as fetch } from '@/lib/backend'
+import { backendFetch as fetch } from '@/lib/backend'
 
 interface BackupListProps {
   serverId: string
@@ -103,7 +103,7 @@ export function BackupList({ serverId }: BackupListProps) {
       if (res.ok) {
         const { downloadPath } = (await res.json()) as { downloadPath: string }
         const a = document.createElement('a')
-        a.href = backendUrl(downloadPath)
+        a.href = downloadPath
         a.download = filename
         document.body.appendChild(a)
         a.click()

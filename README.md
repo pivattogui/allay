@@ -22,7 +22,7 @@
 
 Minecraft administration often means combining shell sessions, process managers, file tools, backup scripts, and monitoring. Allay brings those responsibilities together while keeping the server and its data on infrastructure you control.
 
-It is designed for a **single Allay application node**. The Phoenix backend owns the local Java processes and filesystem; the React frontend is an independently built client that communicates through REST and Phoenix Channels.
+It is designed for a **single Allay application node** and ships as one image. The Phoenix backend owns the local Java processes and filesystem and serves the React frontend, which communicates through REST and Phoenix Channels.
 
 ![Allay server overview showing running, stopped, and starting servers](docs/readme/assets/servers-overview.webp)
 
@@ -112,10 +112,10 @@ The runtime registry, process ownership, live events, metrics, and filesystem ac
 | Backend | Elixir 1.18, Phoenix 1.8, Ecto | REST API, authentication, persistence, and domain boundaries |
 | Runtime | OTP, Erlang Ports, RCON, Phoenix PubSub | Java process ownership, lifecycle, readiness, logs, and metrics |
 | Jobs | Oban | Durable backup and restart schedules |
-| Frontend | React 19, TypeScript, Vite | Independently deployed browser application |
+| Frontend | React 19, TypeScript, Vite | Browser application served by Phoenix |
 | Client state | TanStack Query, Zustand, Phoenix Channels | Server state, authentication, and live events |
 | Storage | PostgreSQL 17 and local filesystem | Configuration, jobs, server files, JARs, imports, and backups |
-| Delivery | Docker, Nginx, GitHub Actions, GHCR | Multi-architecture images and continuous verification |
+| Delivery | Docker, GitHub Actions, GHCR | Multi-architecture image and continuous verification |
 
 ## Getting started
 
@@ -129,14 +129,21 @@ curl -fsSLO https://raw.githubusercontent.com/pivattogui/allay/main/compose.yaml
 docker compose up -d
 ```
 
-Open `http://localhost:8080` and create the initial administrator account. The first run creates persistent random database and Phoenix secrets automatically. PostgreSQL, application data, and secrets remain in named volumes when the stack is stopped.
+Open `http://localhost:8080` and create the initial administrator account. No configuration is required: Allay generates its signing secret on first boot, and PostgreSQL and application data persist in named volumes when the stack is stopped.
 
-To use another port, IP address, or domain, download `.env.example` as `.env` (`curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example -o .env`) and set both `ALLAY_HTTP_PORT` and the exact browser-visible `ALLAY_ORIGIN` before starting the stack. For example:
+Every setting is optional. To change one, download `.env.example` as `.env` next to `compose.yaml` and edit it:
 
-```dotenv
-ALLAY_HTTP_PORT=8080
-ALLAY_ORIGIN=http://192.0.2.10:8080
+```bash
+curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example -o .env
 ```
+
+| Variable | Default | Description |
+|---|---|---|
+| `ALLAY_VERSION` | `latest` | Image tag; pin a release in production |
+| `ALLAY_HTTP_PORT` | `8080` | Host port for the control panel |
+| `ALLAY_ORIGIN` | Empty | Public browser origin; required only behind a TLS-terminating reverse proxy (e.g. `https://allay.example`) |
+| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Host TCP ports published for managed Minecraft servers |
+| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone used to evaluate scheduled restarts |
 
 Stop the stack without deleting its data:
 
@@ -147,124 +154,63 @@ docker compose down
 To change the administrator password, use **Change password** in the sidebar. If the password is lost, reset it from the host; every session is signed out:
 
 ```bash
-docker compose exec backend bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
+docker compose exec allay bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
 ```
 
-The configured `MC_PORT_MIN` through `MC_PORT_MAX` range is published for managed Minecraft servers. The defaults expose TCP ports `25565` through `25575`.
+### Image reference
 
-### Native development
+`ghcr.io/pivattogui/allay` contains the Phoenix release, the frontend build, and Temurin 21 and 25. It runs database migrations before starting and listens on port `4000`. When running it without Compose, these environment variables apply:
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | Required | PostgreSQL connection URL |
+| `SECRET_KEY_BASE` | Generated into `DATA_DIR` | Phoenix signing secret |
+| `ALLAY_ORIGIN` | Unset | Public browser origin, needed behind a TLS-terminating proxy |
+| `DATA_DIR` | `/app/data` | Root for servers, backups, imports, cached JARs, and the generated secret |
+| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Allocatable Minecraft TCP port range |
+| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone for scheduled restarts |
+| `ALLAY_TRUST_PROXY_HEADERS` | `false` | Use `X-Real-IP` as the client address for login throttling; enable only when Allay is reachable solely through a trusted proxy |
+| `POOL_SIZE` | `10` | Ecto connection pool size |
+| `PORT` | `4000` | HTTP port |
+
+## Development
 
 ### Requirements
 
-- Erlang/OTP 27 and Elixir 1.18
-- Node.js 22 and pnpm 10
-- PostgreSQL 17, or Docker for the provided development database
-- Java 21 and/or 25 to run Minecraft servers locally
+- Erlang/OTP, Elixir, Node.js, pnpm, and Java as pinned in [`.tool-versions`](.tool-versions); asdf and mise read it directly
+- Docker, for the development PostgreSQL
 
-Toolchain versions are declared independently in `backend/.tool-versions` and `frontend/.tool-versions`. The repository intentionally has no root toolchain or JavaScript workspace.
-
-### 1. Start PostgreSQL
-
-The Compose file starts only the local database dependency:
+### Run locally
 
 ```bash
-cd backend
-docker compose up -d
+make setup    # PostgreSQL from compose.dev.yaml, mix setup, pnpm install
+make server   # Phoenix on http://localhost:4000
+make web      # in a second terminal: Vite on http://localhost:5173
 ```
 
-### 2. Start the backend
+Open `http://localhost:5173` and create the initial administrator account. Vite proxies `/api` and `/socket` to Phoenix, so development uses the same single-origin paths as production. Optional backend settings for native development are listed in [`server/.env.example`](server/.env.example).
+
+### Verify
 
 ```bash
-cd backend
-cp .env.example .env
-mix setup
-mix phx.server
+make check    # mix check, pnpm lint, pnpm test, pnpm build
+make image    # build the release image locally
 ```
 
-The development default uses `ecto://allay:allay@localhost:5432/allay_dev` and listens on `http://localhost:4000`.
-
-### 3. Start the frontend
-
-In a second terminal:
-
-```bash
-cd frontend
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Open `http://localhost:5173` and create the initial administrator account. With no frontend environment file, Vite proxies `/api` and `/socket` to the backend on port 4000.
-
-## Deployment artifacts
-
-Allay publishes the backend and frontend as separate images:
-
-```bash
-docker pull ghcr.io/pivattogui/allay-backend:latest
-docker pull ghcr.io/pivattogui/allay-frontend:latest
-```
-
-The backend image contains the Phoenix release and Temurin 21 and 25 runtimes. It runs Ecto migrations before startup and requires `DATABASE_URL`, `SECRET_KEY_BASE`, and `FRONTEND_ORIGIN`.
-
-The frontend image serves the static build through Nginx and uses the browser origin for backend requests. When `ALLAY_BACKEND_UPSTREAM` is set (the Compose stack sets `http://backend:4000`), the same Nginx also proxies `/api`, `/socket`, and `/health` to Phoenix. Without it, the image serves only the static files, and deployments must provide equivalent routing or build with `VITE_BACKEND_URL`.
-
-To build the artifacts independently:
-
-```bash
-cd backend
-docker build -t allay-backend .
-
-cd ../frontend
-VITE_BACKEND_URL=https://api.allay.example pnpm build
-```
-
-`VITE_BACKEND_URL` is embedded into a static frontend build. Changing the backend origin requires rebuilding that artifact.
-
-## Configuration
-
-Backend variables belong in `backend/.env` for native development or in the backend runtime environment:
-
-| Variable | Production | Default | Description |
-|---|---:|---|---|
-| `DATABASE_URL` | Required | Development database | PostgreSQL connection URL |
-| `SECRET_KEY_BASE` | Required | Development-only value | Phoenix signing secret |
-| `FRONTEND_ORIGIN` | Required | `http://localhost:5173` in development | Exact browser origin accepted by CORS and Channels |
-| `ALLAY_PUBLIC_ORIGIN` | Optional | Unset | Public backend origin used for its canonical host |
-| `MC_PORT_MIN` / `MC_PORT_MAX` | Optional | `25565` / `25575` | Allocatable Minecraft TCP port range |
-| `DATA_DIR` | Optional | `data` | Root for servers, backups, imports, and cached JARs |
-| `PORT` | Optional | `4000` | Backend HTTP port |
-| `POOL_SIZE` | Optional | `10` | Ecto connection pool size |
-| `JAVA_SCAN_DIRS` | Optional | Platform defaults | Colon-separated JDK installation roots |
-| `ALLAY_TIMEZONE` | Optional | `Etc/UTC` | IANA time zone used to evaluate scheduled restart cron expressions |
-| `ALLAY_TRUST_PROXY_HEADERS` | Optional | `false` | Use `X-Real-IP` as the client address for login throttling; enable only when the backend is reachable solely through a trusted proxy |
-
-Frontend configuration belongs in `frontend/.env` or the build environment:
-
-| Variable | Production | Default | Description |
-|---|---:|---|---|
-| `VITE_BACKEND_URL` | Required for separate origins | Empty | Backend origin used by REST and WebSocket clients |
-
-`FRONTEND_ORIGIN` tells the backend which browser origin may connect. `VITE_BACKEND_URL` tells the browser which backend to call.
+Backend changes must preserve the public context boundaries described in `AGENTS.md`.
 
 ## Repository structure
 
 ```text
 allay/
-├── backend/   Phoenix API, persistence, jobs, and Minecraft runtime
-├── frontend/  React browser application and static image
-└── docs/      Architecture notes and project documentation
+├── server/           Phoenix API, persistence, jobs, and Minecraft runtime
+├── web/              React browser application
+├── Dockerfile        Single release image (frontend build + Phoenix release + Java)
+├── compose.yaml      Self-hosted installation
+├── compose.dev.yaml  PostgreSQL for local development
+├── Makefile          Development shortcuts
+└── .tool-versions    Toolchain versions shared by development, CI, and the image
 ```
-
-## Development
-
-Run the same validations enforced by GitHub Actions:
-
-```bash
-cd backend && mix check
-cd ../frontend && pnpm lint && pnpm test && pnpm build
-```
-
-Backend changes must preserve the public context boundaries described in `AGENTS.md`. Frontend and backend dependencies keep independent lockfiles and release lifecycles.
 
 ## Contributing
 

@@ -36,7 +36,7 @@ if config_env() != :test do
     config :allay, :mc_port_range, mc_port_min..mc_port_max
   end
 
-  # Only for a backend reachable solely through the bundled Nginx (Compose):
+  # Only for a backend reachable solely through a trusted reverse proxy:
   # trusts X-Real-IP as the client address for login throttling.
   config :allay, :trust_proxy_headers, env!("ALLAY_TRUST_PROXY_HEADERS", :boolean, false)
 
@@ -55,10 +55,6 @@ end
 
 if config_env() == :dev do
   import Dotenvy
-
-  config :allay, :cors_allowed_origins, [
-    env!("FRONTEND_ORIGIN", :string, "http://localhost:5173")
-  ]
 
   config :allay, Allay.Repo,
     url: env!("DATABASE_URL", :string, "ecto://allay:allay@localhost:5432/allay_dev"),
@@ -86,14 +82,13 @@ if config_env() == :prod do
     pool_size: env!("POOL_SIZE", :integer, 10),
     socket_options: maybe_ipv6
 
-  host =
-    env!("ALLAY_PUBLIC_ORIGIN", :string, nil)
-    |> AllayWeb.EndpointConfig.backend_host()
+  {host, check_origin} = AllayWeb.EndpointConfig.origin(env!("ALLAY_ORIGIN", :string, nil))
 
-  frontend_origin = env!("FRONTEND_ORIGIN", :string!)
-
-  config :allay, :dns_cluster_query, env!("DNS_CLUSTER_QUERY", :string, nil)
-  config :allay, :cors_allowed_origins, [frontend_origin]
+  secret_key_base =
+    env!("SECRET_KEY_BASE", :string, nil) ||
+      env!("DATA_DIR", :string, "data")
+      |> Path.join("secret_key_base")
+      |> AllayWeb.EndpointConfig.load_or_create_secret_key_base!()
 
   config :allay, AllayWeb.Endpoint,
     url: [host: host],
@@ -102,6 +97,6 @@ if config_env() == :prod do
       ip: {0, 0, 0, 0},
       port: env!("PORT", :integer, 4000)
     ],
-    check_origin: [frontend_origin],
-    secret_key_base: env!("SECRET_KEY_BASE", :string!)
+    check_origin: check_origin,
+    secret_key_base: secret_key_base
 end

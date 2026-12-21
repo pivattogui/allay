@@ -22,7 +22,7 @@ defmodule Allay.Release do
   @doc """
   Resets a user's password from the host and revokes every session:
 
-      docker compose exec backend bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
+      docker compose exec allay bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
 
   Exists because the panel has a single admin and no e-mail recovery.
   """

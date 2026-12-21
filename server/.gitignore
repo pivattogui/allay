@@ -28,3 +28,6 @@ allay-*.tar
 # Dialyzer PLTs (rebuilt per Elixir/OTP version, not worth tracking)
 /priv/plts/
 
+
+# Frontend build copied in by the root Dockerfile
+/priv/static/

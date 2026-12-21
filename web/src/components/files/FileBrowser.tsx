@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getAuthHeaders } from '@/lib/api'
-import { backendUrl, backendFetch as fetch } from '@/lib/backend'
+import { backendFetch as fetch } from '@/lib/backend'
 import { FileBreadcrumb } from './FileBreadcrumb'
 import { FileEditor } from './FileEditor'
 import { FileTree } from './FileTree'
@@ -257,7 +257,7 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
       if (res.ok) {
         const { downloadPath } = (await res.json()) as { downloadPath: string }
         const a = document.createElement('a')
-        a.href = backendUrl(downloadPath)
+        a.href = downloadPath
         a.download = entry.name
         document.body.appendChild(a)
         a.click()
