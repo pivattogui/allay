@@ -18,7 +18,8 @@ defmodule AllayWeb.ServerParams do
     "jvmArgs" => :jvm_args,
     "javaPath" => :java_path,
     "restartLimit" => :restart_limit,
-    "restartSchedule" => :restart_schedule
+    "restartSchedule" => :restart_schedule,
+    "eulaAccepted" => :eula_accepted
   }
 
   @doc "Maps a camelCase string-keyed params map to snake_case atom-keyed attrs."

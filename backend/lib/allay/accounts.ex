@@ -59,4 +59,40 @@ defmodule Allay.Accounts do
 
     :ok
   end
+
+  @doc """
+  Changes the password after re-checking the current one. Every other session
+  is revoked, since a password change usually means the old one leaked; the
+  session that made the change (`current_token`) keeps working.
+  """
+  def change_password(%User{} = user, current_password, new_password, current_token)
+      when is_binary(current_password) and is_binary(new_password) do
+    if User.valid_password?(user, current_password) do
+      update_password(user, new_password, current_token)
+    else
+      {:error, :invalid_current_password}
+    end
+  end
+
+  @doc """
+  Sets a new password without the current one, for recovery from the host
+  (`Allay.Release.reset_password/2`). Revokes every session.
+  """
+  def reset_password(username, new_password)
+      when is_binary(username) and is_binary(new_password) do
+    case Repo.get_by(User, username: username) do
+      nil -> {:error, :user_not_found}
+      user -> update_password(user, new_password, nil)
+    end
+  end
+
+  defp update_password(user, new_password, kept_token) do
+    Repo.transact(fn ->
+      with {:ok, updated} <-
+             user |> User.password_changeset(%{password: new_password}) |> Repo.update() do
+        Repo.delete_all(UserToken.user_api_tokens_query(updated, kept_token))
+        {:ok, updated}
+      end
+    end)
+  end
 end

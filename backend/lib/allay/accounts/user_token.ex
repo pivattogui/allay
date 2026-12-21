@@ -71,4 +71,21 @@ defmodule Allay.Accounts.UserToken do
         :error
     end
   end
+
+  @doc """
+  Selects every API token of `user`, except the one encoded as
+  `kept_encoded_token` when given (the session that made the change).
+  """
+  def user_api_tokens_query(user, kept_encoded_token \\ nil) do
+    query =
+      from(token in __MODULE__, where: token.user_id == ^user.id and token.context == "api-token")
+
+    with token when is_binary(token) <- kept_encoded_token,
+         {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
+      hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+      from(token in query, where: token.token != ^hashed_token)
+    else
+      _ -> query
+    end
+  end
 end

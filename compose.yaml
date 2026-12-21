@@ -53,6 +53,9 @@ services:
       MC_PORT_MAX: ${MC_PORT_MAX:-25575}
       POOL_SIZE: ${POOL_SIZE:-10}
       ALLAY_TIMEZONE: ${ALLAY_TIMEZONE:-Etc/UTC}
+      # The backend port is not published; every request comes through the
+      # frontend Nginx, which sets X-Real-IP.
+      ALLAY_TRUST_PROXY_HEADERS: "true"
     ports:
       - "${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}:${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}"
     volumes:
@@ -67,10 +70,10 @@ services:
 
   frontend:
     image: ghcr.io/pivattogui/allay-frontend:${ALLAY_VERSION:-latest}
+    environment:
+      ALLAY_BACKEND_UPSTREAM: http://backend:4000
     ports:
       - "${ALLAY_HTTP_PORT:-8080}:80"
-    volumes:
-      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       backend:
         condition: service_healthy

@@ -95,7 +95,8 @@ defmodule AllayWeb.ServerControllerTest do
           "name" => "Fresh",
           "type" => "vanilla",
           "version" => "1.21.11",
-          "port" => 25_565
+          "port" => 25_565,
+          "eulaAccepted" => true
         })
 
       assert %{"server" => wire} = json_response(conn, 201)
@@ -106,8 +107,25 @@ defmodule AllayWeb.ServerControllerTest do
     end
 
     test "400 VALIDATION_ERROR with details on invalid body", %{conn: conn} do
-      conn = post(conn, ~p"/api/servers", %{"name" => "", "type" => "vanilla"})
+      conn =
+        post(conn, ~p"/api/servers", %{"name" => "", "type" => "vanilla", "eulaAccepted" => true})
+
       assert %{"code" => "VALIDATION_ERROR", "details" => _} = json_response(conn, 400)
+    end
+
+    test "400 EULA_NOT_ACCEPTED unless the EULA was accepted", %{conn: conn} do
+      for eula_accepted <- [nil, false, "true"] do
+        body =
+          %{"name" => "Fresh", "type" => "vanilla", "version" => "1.21.11", "port" => 25_565}
+          |> then(
+            &if(is_nil(eula_accepted), do: &1, else: Map.put(&1, "eulaAccepted", eula_accepted))
+          )
+
+        assert %{"code" => "EULA_NOT_ACCEPTED"} =
+                 json_response(post(conn, ~p"/api/servers", body), 400)
+      end
+
+      refute Allay.Repo.exists?(Allay.Servers.Server)
     end
 
     test "409 PORT_IN_USE when port already taken", %{conn: conn} do
@@ -137,7 +155,8 @@ defmodule AllayWeb.ServerControllerTest do
           "name" => "Dup",
           "type" => "vanilla",
           "version" => "1.21.11",
-          "port" => 25_565
+          "port" => 25_565,
+          "eulaAccepted" => true
         })
 
       assert %{"code" => "PORT_IN_USE"} = json_response(conn, 409)

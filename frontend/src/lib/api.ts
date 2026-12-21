@@ -55,6 +55,22 @@ export async function revokeSession(token: string): Promise<void> {
   })
 }
 
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await fetch('/api/auth/password', {
+    method: 'PUT',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    const details = data.details?.password?.[0]
+    throw new Error(details ? `New password ${details}` : data.error || 'Failed to change password')
+  }
+}
+
 // Servers
 export async function fetchServers(): Promise<Server[]> {
   const res = await fetch('/api/servers', {
@@ -124,6 +140,7 @@ export interface CreateServerData {
   port: number
   ramMinMb: number
   ramMaxMb: number
+  eulaAccepted: boolean
 }
 
 export async function createServer(data: CreateServerData): Promise<Server> {

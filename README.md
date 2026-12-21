@@ -121,15 +121,17 @@ The runtime registry, process ownership, live events, metrics, and filesystem ac
 
 ### Run with Docker Compose
 
-Start the complete production stack from the repository root:
+The stack needs only `compose.yaml`; cloning the repository is not required:
 
 ```bash
+mkdir allay && cd allay
+curl -fsSLO https://raw.githubusercontent.com/pivattogui/allay/main/compose.yaml
 docker compose up -d
 ```
 
 Open `http://localhost:8080` and create the initial administrator account. The first run creates persistent random database and Phoenix secrets automatically. PostgreSQL, application data, and secrets remain in named volumes when the stack is stopped.
 
-To use another port, IP address, or domain, copy `.env.example` to `.env` and set both `ALLAY_HTTP_PORT` and the exact browser-visible `ALLAY_ORIGIN` before starting the stack. For example:
+To use another port, IP address, or domain, download `.env.example` as `.env` (`curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example -o .env`) and set both `ALLAY_HTTP_PORT` and the exact browser-visible `ALLAY_ORIGIN` before starting the stack. For example:
 
 ```dotenv
 ALLAY_HTTP_PORT=8080
@@ -140,6 +142,12 @@ Stop the stack without deleting its data:
 
 ```bash
 docker compose down
+```
+
+To change the administrator password, use **Change password** in the sidebar. If the password is lost, reset it from the host; every session is signed out:
+
+```bash
+docker compose exec backend bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
 ```
 
 The configured `MC_PORT_MIN` through `MC_PORT_MAX` range is published for managed Minecraft servers. The defaults expose TCP ports `25565` through `25575`.
@@ -198,7 +206,7 @@ docker pull ghcr.io/pivattogui/allay-frontend:latest
 
 The backend image contains the Phoenix release and Temurin 21 and 25 runtimes. It runs Ecto migrations before startup and requires `DATABASE_URL`, `SECRET_KEY_BASE`, and `FRONTEND_ORIGIN`.
 
-The frontend image serves the static build through Nginx and uses the browser origin for backend requests. The root Compose stack supplies an Nginx configuration that routes `/api` and `/socket` to Phoenix and all other paths to the frontend. Deployments using the images independently must provide equivalent routing.
+The frontend image serves the static build through Nginx and uses the browser origin for backend requests. When `ALLAY_BACKEND_UPSTREAM` is set (the Compose stack sets `http://backend:4000`), the same Nginx also proxies `/api`, `/socket`, and `/health` to Phoenix. Without it, the image serves only the static files, and deployments must provide equivalent routing or build with `VITE_BACKEND_URL`.
 
 To build the artifacts independently:
 
@@ -228,6 +236,7 @@ Backend variables belong in `backend/.env` for native development or in the back
 | `POOL_SIZE` | Optional | `10` | Ecto connection pool size |
 | `JAVA_SCAN_DIRS` | Optional | Platform defaults | Colon-separated JDK installation roots |
 | `ALLAY_TIMEZONE` | Optional | `Etc/UTC` | IANA time zone used to evaluate scheduled restart cron expressions |
+| `ALLAY_TRUST_PROXY_HEADERS` | Optional | `false` | Use `X-Real-IP` as the client address for login throttling; enable only when the backend is reachable solely through a trusted proxy |
 
 Frontend configuration belongs in `frontend/.env` or the build environment:
 
