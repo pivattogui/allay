@@ -17,6 +17,13 @@ defmodule AllayWeb.Endpoint do
 
   socket "/socket", AllayWeb.UserSocket, websocket: true, longpoll: false
 
+  # The release image copies the frontend build into priv/static. Unmatched
+  # browser routes fall through to AllayWeb.SPAController.
+  plug Plug.Static,
+    at: "/",
+    from: :allay,
+    only: AllayWeb.static_paths()
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do
@@ -30,7 +37,6 @@ defmodule AllayWeb.Endpoint do
 
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
-  plug AllayWeb.Plugs.Cors
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],

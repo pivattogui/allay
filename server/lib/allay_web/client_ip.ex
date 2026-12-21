@@ -2,8 +2,8 @@ defmodule AllayWeb.ClientIp do
   @moduledoc """
   The client address used to key per-client limits.
 
-  Behind the bundled Nginx every request arrives from the proxy container, so
-  the proxy's `X-Real-IP` is used instead — but only when
+  Behind a reverse proxy every request arrives from the proxy, so the proxy's
+  `X-Real-IP` is used instead — but only when
   `ALLAY_TRUST_PROXY_HEADERS` is enabled. Trusting it on a backend reachable
   directly would let a client pick its own address and dodge the limit.
   """

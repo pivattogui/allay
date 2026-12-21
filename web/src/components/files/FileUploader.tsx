@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { getAuthHeaders } from '@/lib/api'
-import { backendUrl } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
 const ARCHIVE_EXTENSIONS = ['.zip', '.tar.gz', '.tgz']
@@ -189,7 +188,7 @@ export function FileUploader({
       xhr.addEventListener('error', () => reject(new Error('Network error')))
       xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
 
-      xhr.open('PUT', backendUrl(`/api/servers/${serverId}/files/upload/${target}`))
+      xhr.open('PUT', `/api/servers/${serverId}/files/upload/${target}`)
       new Headers(getAuthHeaders()).forEach((value, key) => {
         xhr.setRequestHeader(key, value)
       })

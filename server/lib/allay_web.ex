@@ -17,6 +17,9 @@ defmodule AllayWeb do
   those modules here.
   """
 
+  # Vite's hashed bundle directory plus the files in web/public.
+  def static_paths, do: ~w(assets allay-icon.svg)
+
   def router do
     quote do
       use Phoenix.Router, helpers: false
