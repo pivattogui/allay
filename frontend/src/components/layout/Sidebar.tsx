@@ -1,4 +1,5 @@
-import { ChevronRight, LayoutGrid, LogOut, Plus } from 'lucide-react'
+import { ChevronRight, KeyRound, LayoutGrid, LogOut, Plus } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -6,12 +7,14 @@ import { Separator } from '@/components/ui/separator'
 import { useServers } from '@/hooks/useServers'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores'
+import { ChangePasswordDialog } from './ChangePasswordDialog'
 
 export function Sidebar() {
   const location = useLocation()
   const currentPath = location.pathname
   const { data: servers = [] } = useServers()
   const logout = useAuthStore((s) => s.logout)
+  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
   const isActive = (path: string) => {
     if (path === '/servers' && currentPath === '/servers') return true
@@ -97,7 +100,16 @@ export function Sidebar() {
       <Separator />
 
       {/* Footer */}
-      <div className="p-3">
+      <div className="p-3 space-y-1">
+        <Button
+          variant="ghost"
+          className="w-full justify-start text-muted-foreground"
+          size="sm"
+          onClick={() => setIsChangingPassword(true)}
+        >
+          <KeyRound className="mr-2 h-4 w-4" />
+          Change password
+        </Button>
         <Button
           variant="ghost"
           className="w-full justify-start text-muted-foreground hover:text-destructive"
@@ -108,6 +120,8 @@ export function Sidebar() {
           Logout
         </Button>
       </div>
+
+      <ChangePasswordDialog open={isChangingPassword} onOpenChange={setIsChangingPassword} />
     </div>
   )
 }

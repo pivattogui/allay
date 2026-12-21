@@ -17,7 +17,8 @@ RUN pnpm build
 
 FROM nginx:alpine AS runtime
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/static.conf nginx/proxy.conf.template /etc/allay/
+COPY --chmod=0755 nginx/15-allay-select-config.sh /docker-entrypoint.d/
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 80

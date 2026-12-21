@@ -25,6 +25,14 @@ defmodule Allay.Accounts.User do
     |> hash_password()
   end
 
+  def password_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:password])
+    |> validate_required([:password])
+    |> validate_length(:password, min: 8, max: 72)
+    |> hash_password()
+  end
+
   defp hash_password(changeset) do
     password = get_change(changeset, :password)
 

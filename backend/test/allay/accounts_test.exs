@@ -85,4 +85,67 @@ defmodule Allay.AccountsTest do
       assert :error = Accounts.fetch_user_by_api_token(token)
     end
   end
+
+  describe "change_password/4" do
+    test "keeps the current session and revokes the others" do
+      user = user_fixture()
+      current = Accounts.create_user_api_token(user)
+      other = Accounts.create_user_api_token(user)
+
+      assert {:ok, _user} =
+               Accounts.change_password(user, valid_password(), "brand-new-pass", current)
+
+      assert {:ok, _} = Accounts.fetch_user_by_api_token(current)
+      assert :error = Accounts.fetch_user_by_api_token(other)
+      assert {:ok, _} = Accounts.authenticate_user(user.username, "brand-new-pass")
+
+      assert {:error, :invalid_credentials} =
+               Accounts.authenticate_user(user.username, valid_password())
+    end
+
+    test "rejects a wrong current password without changing anything" do
+      user = user_fixture()
+
+      assert {:error, :invalid_current_password} =
+               Accounts.change_password(user, "wrong-password", "brand-new-pass", nil)
+
+      assert {:ok, _} = Accounts.authenticate_user(user.username, valid_password())
+    end
+
+    test "validates the new password length" do
+      user = user_fixture()
+
+      assert {:error, %Ecto.Changeset{}} =
+               Accounts.change_password(user, valid_password(), "short", nil)
+    end
+  end
+
+  describe "reset_password/2" do
+    test "sets the password and revokes every session" do
+      user = user_fixture()
+      token = Accounts.create_user_api_token(user)
+
+      assert {:ok, _user} = Accounts.reset_password(user.username, "recovered-pass")
+
+      assert :error = Accounts.fetch_user_by_api_token(token)
+      assert {:ok, _} = Accounts.authenticate_user(user.username, "recovered-pass")
+    end
+
+    test "reports an unknown user" do
+      assert {:error, :user_not_found} = Accounts.reset_password("nobody", "recovered-pass")
+    end
+  end
+
+  describe "Allay.Release.reset_password/2" do
+    import ExUnit.CaptureIO
+
+    test "resets through the release entry point" do
+      user = user_fixture()
+
+      output = capture_io(fn -> Allay.Release.reset_password(user.username, "from-the-host") end)
+
+      assert output =~ "was reset"
+      assert {:ok, _} = Accounts.authenticate_user(user.username, "from-the-host")
+    end
+  end
 end

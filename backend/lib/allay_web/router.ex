@@ -28,6 +28,7 @@ defmodule AllayWeb.Router do
 
     get "/me", AuthController, :me
     delete "/session", AuthController, :logout
+    put "/password", AuthController, :change_password
   end
 
   scope "/api/servers", AllayWeb do
