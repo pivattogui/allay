@@ -4,7 +4,7 @@ This file provides repository-specific guidance for automated coding agents.
 
 ## Project overview
 
-Allay is a self-hosted Minecraft server management platform. The Phoenix backend manages Java processes and local server files and persists configuration in PostgreSQL. The independently deployed React frontend consumes its REST API and Phoenix Channels.
+Allay is a self-hosted Minecraft server management platform. The Phoenix backend manages Java processes and local server files and persists configuration in PostgreSQL. The React frontend consumes its REST API and Phoenix Channels from the same origin: the release image bundles the frontend build and Phoenix serves it.
 
 The supported production topology is a single Allay application node. Runtime ownership, process registries, logs, metrics, and filesystem access are node-local.
 
@@ -12,42 +12,29 @@ The supported production topology is a single Allay application node. Runtime ow
 
 | Path | Stack | Port | Purpose |
 |---|---|---:|---|
-| `backend/` | Elixir 1.18, Phoenix 1.8, Ecto, Oban | 4000 | API, Channels, jobs, and OTP orchestration |
-| `frontend/` | React 19, Vite, TanStack Query, Zustand | 5173 | Independently built browser application |
+| `server/` | Elixir 1.18, Phoenix 1.8, Ecto, Oban | 4000 | API, Channels, jobs, and OTP orchestration |
+| `web/` | React 19, Vite, TanStack Query, Zustand | 5173 | Browser application, served by Phoenix in production |
 
 ## Development commands
 
-Toolchain versions are declared independently in `backend/.tool-versions` and `frontend/.tool-versions`. Do not add a root `.tool-versions` file.
+Toolchain versions live in the root `.tool-versions` (Erlang, Elixir, Node.js, pnpm, and Java for running Minecraft locally). CI fails when the `Dockerfile` arguments or the `packageManager` field in `web/package.json` diverge from it.
 
-Start the backend's local PostgreSQL dependency:
-
-```bash
-cd backend
-docker compose up -d
-```
-
-Backend:
+The root `Makefile` wraps the common workflows:
 
 ```bash
-mix setup
-mix phx.server
-mix test
-mix check
-mix ecto.migrate
+make setup    # start PostgreSQL (compose.dev.yaml), mix setup, pnpm install
+make server   # Phoenix on :4000
+make web      # Vite on :5173, proxying /api and /socket to :4000
+make check    # every validation CI runs
+make image    # build the release image locally
 ```
 
-Frontend:
+Underlying commands, when working inside one project:
 
-```bash
-cd frontend
-pnpm install --frozen-lockfile
-pnpm dev
-pnpm lint
-pnpm test
-pnpm build
-```
-
-Without `VITE_BACKEND_URL`, Vite proxies `/api` and `/socket` to Phoenix on port 4000. Production builds call the configured backend directly.
+| Project | Commands |
+|---|---|
+| `server/` | `mix test`, `mix check`, `mix ecto.migrate` |
+| `web/` | `pnpm lint`, `pnpm test`, `pnpm build` |
 
 ## Backend boundaries
 
@@ -96,28 +83,25 @@ REST routes use `AllayWeb.Plugs.ApiAuth`, which resolves a database-backed beare
 
 ## Production
 
-The `backend/Dockerfile` creates a Phoenix release and installs Temurin 21 and 25. It does not build or serve the frontend. The image runs Ecto migrations before starting the release and requires `SECRET_KEY_BASE`, `DATABASE_URL`, and `FRONTEND_ORIGIN`.
+The root `Dockerfile` builds the frontend, copies `web/dist` into the release's `priv/static`, assembles the Phoenix release, and installs Temurin 21 and 25. Phoenix serves the bundle through `Plug.Static` and falls back to `index.html` through `AllayWeb.SPAController`, so production is single-origin and needs no CORS. The image runs Ecto migrations before starting and requires only `DATABASE_URL`; `SECRET_KEY_BASE` is generated into `DATA_DIR` on first boot when unset.
 
-The frontend produces an independent static artifact under `frontend/dist/`. Its backend origin is provided through `VITE_BACKEND_URL` at build time. No deployment orchestrator is maintained in this repository.
+`compose.yaml` is the supported installation: PostgreSQL plus the `ghcr.io/pivattogui/allay` image, with no required configuration. `ALLAY_ORIGIN` is needed only behind a TLS-terminating proxy, where Phoenix cannot infer the browser origin for the WebSocket origin check.
 
 ## Required verification
 
 Before considering a change complete, run:
 
 ```bash
-cd backend && mix check
-cd ../frontend
-pnpm lint
-pnpm test
-pnpm build
+make check
 ```
 
-The GitHub Actions workflow runs the same validations. Image publication is part of that workflow and only occurs after lint, backend checks, and frontend checks succeed.
+It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` in `web`. The GitHub Actions workflow runs these validations plus Compose and toolchain consistency checks; it publishes the image only after all of them succeed.
 
 ## Dependency and repository rules
 
 - Commit `mix.lock` with backend dependency changes.
-- Commit `frontend/pnpm-lock.yaml` with frontend dependency changes.
-- Keep Node.js tooling inside `frontend/`; do not add a root package or pnpm workspace.
-- Keep generated frontend `dist/` and local backend `_build/`, `deps/`, and PLTs out of commits.
+- Commit `web/pnpm-lock.yaml` with frontend dependency changes.
+- Keep Node.js tooling inside `web/`; do not add a root package or pnpm workspace.
+- Change toolchain versions in `.tool-versions`, the matching `Dockerfile` arguments, and `packageManager` together.
+- Keep generated frontend `dist/`, `server/priv/static/`, and local backend `_build/`, `deps/`, and PLTs out of commits.
 - Use English for code, identifiers, comments, documentation, and commit messages.

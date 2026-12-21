@@ -1,9 +1,0 @@
-_build
-deps
-.env
-data
-test
-priv/plts
-*.md
-*.tar
-.elixir_ls

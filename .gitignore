@@ -4,7 +4,7 @@ node_modules/
 # Build
 dist/
 *.tsbuildinfo
-frontend/vite.config.js
+web/vite.config.js
 
 # Environment
 .env
@@ -49,3 +49,4 @@ docs/*
 docs/readme/*
 !docs/readme/assets/
 !docs/readme/assets/*
+.scratch/
