@@ -545,42 +545,56 @@ defmodule Allay.Servers do
 
   @doc """
   Deletes a server: stops any active instance, tears down its runtime entry,
-  removes the on-disk directory, and deletes the row (cascading backup config).
-  Returns `:ok`.
+  removes the on-disk directory and backup archives, cancels its pending
+  backup/restart jobs, and deletes the row (cascading backup rows and config).
+  `opts` accepts `:data_dir` (test seam). Returns `:ok`.
   """
-  def delete_server(%Scope{} = scope, id) do
-    OperationLock.run(id, :delete, fn -> delete_server_locked(scope, id) end)
+  def delete_server(%Scope{} = scope, id, opts \\ []) do
+    OperationLock.run(id, :delete, fn -> delete_server_locked(scope, id, opts) end)
   end
 
-  defp delete_server_locked(scope, id) do
+  defp delete_server_locked(scope, id, opts) do
     with {:ok, server} <- get_server(scope, id) do
       if Runtime.status(id).state in @active_states do
         Runtime.stop_server(id)
       end
 
       Runtime.remove_instance(id)
+      Runtime.forget_player_activity(id)
       File.rm_rf(server.directory)
-      # Plan 5: cancel Oban jobs for this server in the same transaction.
+      Backups.delete_server_archives(server.id, opts)
+      cancel_pending_jobs(server.id)
       {:ok, _} = Repo.delete(server)
       :ok
     end
   end
 
-  @doc """
-  Migrates a server to a new type/version. Mirrors the legacy ordering exactly:
-  type guard → server 404 → running/starting guard → java gate → manual backup
-  → jar download + swap → row update. There is NO rollback on a failed jar swap;
-  the pre-migration backup is the recovery path (legacy parity — jars are
-  excluded from backups by design and re-downloaded on re-migrate).
+  # Jobs already executing are not killed: they hold this server's operation
+  # lock, so delete cannot be running concurrently with them anyway.
+  defp cancel_pending_jobs(server_id) do
+    Oban.Job.query(
+      args: %{"server_id" => server_id},
+      state: ["available", "scheduled", "retryable"]
+    )
+    |> Oban.cancel_all_jobs()
+  end
 
-  `type` must be "vanilla" | "paper". `opts` accepts `:data_dir`, `:runtime`,
-  and `:tar_cmd` (test seams forwarded to `Allay.Backups` / `JarCache`).
+  @doc """
+  Migrates a server to a new type/version: type guard → server 404 →
+  running/starting guard → downgrade guard → java gate → manual backup → jar
+  download → atomic jar swap + row update. A failed swap or row update puts
+  the previous server.jar back; the pre-migration backup covers the world.
+
+  `type` must be "vanilla" | "paper". `opts` accepts `:confirm_downgrade`
+  (required to move to an older version) plus `:data_dir`, `:runtime`, and
+  `:tar_cmd` (test seams forwarded to `Allay.Backups` / `JarCache`).
 
   Returns `{:ok, %{backup_id, migration: %{from_type, from_version, to_type,
   to_version}}}` with the PRE-update values, or one of `{:error,
   :invalid_server_type}`, `{:error, :not_found}`,
-  `{:error, :migration_server_running}`, the java-gate error tuples, `{:error,
-  {:backup_failed, _}}`, or `{:error, {:jar_download_failed, message}}`.
+  `{:error, :migration_server_running}`, `{:error, :downgrade_not_confirmed}`,
+  the java-gate error tuples, `{:error, {:backup_failed, _}}`, or `{:error,
+  {:jar_download_failed, message}}`.
   """
   def migrate_server(%Scope{} = scope, id, type, version, opts \\ []) do
     OperationLock.run(id, :migration, fn ->
@@ -594,12 +608,11 @@ defmodule Allay.Servers do
     with :ok <- validate_migration_type(type),
          {:ok, server} <- get_server(scope, id),
          :ok <- ensure_migratable(runtime, server.id),
+         :ok <- ensure_downgrade_confirmed(server.version, version, opts),
          {:ok, major} <- JavaGate.assert_available(type, version),
          {:ok, backup} <- create_migration_backup(scope, server.id, opts),
          {:ok, jar_path} <- fetch_migration_jar(type, version, opts),
-         :ok <- swap_server_jar(server.directory, jar_path) do
-      {:ok, _updated} = update_migrated_row(server, type, version, major)
-
+         :ok <- swap_server_jar(server, jar_path, &update_migrated_row(&1, type, version, major)) do
       {:ok,
        %{
          backup_id: backup.id,
@@ -623,7 +636,7 @@ defmodule Allay.Servers do
   end
 
   defp create_migration_backup(scope, server_id, opts) do
-    backup_opts = Keyword.take(opts, [:data_dir, :runtime, :tar_cmd, :save_wait_ms])
+    backup_opts = Keyword.take(opts, [:data_dir, :runtime, :tar_cmd, :save_timeout_ms])
     Backups.create_backup(scope, server_id, "manual", backup_opts)
   end
 
@@ -642,20 +655,54 @@ defmodule Allay.Servers do
   # No rollback (legacy parity): unlink the old jar, then copy the new one in.
   # rm/cp failures surface as the same typed tuple as a failed download — the
   # pre-migration backup is the recovery path either way.
-  defp swap_server_jar(directory, jar_path) do
+  # The new JAR is staged next to server.jar and renamed over it, keeping the
+  # old one aside until the row update succeeds; any failure puts the old JAR
+  # back, so a failed migration never leaves the server without a runnable
+  # jar or with a row that disagrees with the jar on disk.
+  defp swap_server_jar(%Server{directory: directory} = server, jar_path, update_row) do
     server_jar = Path.join(directory, "server.jar")
+    staged_jar = server_jar <> ".migrating"
+    previous_jar = server_jar <> ".previous"
 
-    with :ok <- remove_existing_jar(server_jar),
-         :ok <- File.cp(jar_path, server_jar) do
+    with :ok <- File.cp(jar_path, staged_jar),
+         :ok <- set_aside(server_jar, previous_jar),
+         :ok <- File.rename(staged_jar, server_jar),
+         {:ok, _updated} <- update_row.(server) do
+      File.rm(previous_jar)
       :ok
     else
       {:error, reason} ->
+        File.rm(staged_jar)
+        if File.exists?(previous_jar), do: File.rename(previous_jar, server_jar)
         {:error, {:jar_download_failed, "Failed to swap server.jar: #{inspect(reason)}"}}
     end
   end
 
-  defp remove_existing_jar(server_jar) do
-    if File.exists?(server_jar), do: File.rm(server_jar), else: :ok
+  defp set_aside(server_jar, previous_jar) do
+    if File.exists?(server_jar), do: File.rename(server_jar, previous_jar), else: :ok
+  end
+
+  # Opening a world in an older version can corrupt it, so moving to an older
+  # version needs an explicit `confirm_downgrade: true`.
+  defp ensure_downgrade_confirmed(from_version, to_version, opts) do
+    if downgrade?(from_version, to_version) and not Keyword.get(opts, :confirm_downgrade, false),
+      do: {:error, :downgrade_not_confirmed},
+      else: :ok
+  end
+
+  @doc false
+  def downgrade?(from_version, to_version) do
+    version_segments(to_version) < version_segments(from_version)
+  end
+
+  # "1.21.11" -> [1, 21, 11]; "26.4-rc-2" -> [26, 4]. Pre-release suffixes
+  # are ignored, so moving between a release and its own RC is not flagged.
+  defp version_segments(version) do
+    version
+    |> String.split(~r/[^0-9.]/, parts: 2)
+    |> hd()
+    |> String.split(".", trim: true)
+    |> Enum.map(&String.to_integer/1)
   end
 
   defp update_migrated_row(server, type, version, major) do

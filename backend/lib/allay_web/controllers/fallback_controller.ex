@@ -168,6 +168,15 @@ defmodule AllayWeb.FallbackController do
   end
 
   # Migration shares the SERVER_RUNNING code but carries its own legacy message.
+  def call(conn, {:error, :downgrade_not_confirmed}) do
+    error(
+      conn,
+      :conflict,
+      "Moving to an older version can corrupt the world; confirm the downgrade to continue",
+      "DOWNGRADE_NOT_CONFIRMED"
+    )
+  end
+
   def call(conn, {:error, :migration_server_running}) do
     error(
       conn,

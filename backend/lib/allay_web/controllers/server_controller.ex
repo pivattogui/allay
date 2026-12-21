@@ -59,7 +59,7 @@ defmodule AllayWeb.ServerController do
 
     with :ok <- validate_migrate_input(type, version),
          {:ok, _server} <- fetch_server(scope, id),
-         {:ok, result} <- migrate(scope, id, type, version) do
+         {:ok, result} <- migrate(scope, id, type, version, params["confirmDowngrade"] == true) do
       json(conn, %{
         message: "Migration successful",
         backupId: to_string(result.backup_id),
@@ -75,8 +75,8 @@ defmodule AllayWeb.ServerController do
 
   # The context's generic :invalid_server_type is shared with the system
   # /versions endpoint (VALIDATION_ERROR); migration needs its own code.
-  defp migrate(scope, id, type, version) do
-    case Servers.migrate_server(scope, id, type, version) do
+  defp migrate(scope, id, type, version, confirm_downgrade?) do
+    case Servers.migrate_server(scope, id, type, version, confirm_downgrade: confirm_downgrade?) do
       {:error, :invalid_server_type} -> {:error, :invalid_migration_type}
       other -> other
     end

@@ -103,6 +103,41 @@ defmodule Allay.Servers.MigrateTest do
   end
 
   describe "migrate_server/4 guards" do
+    test "a downgrade needs explicit confirmation and leaves the jar untouched",
+         %{data_dir: data_dir} do
+      stub_apis()
+      server = seeded_server(data_dir, %{version: "26.1.2"})
+
+      assert {:error, :downgrade_not_confirmed} =
+               Servers.migrate_server(scope(), server.id, "vanilla", "1.21.11",
+                 data_dir: data_dir
+               )
+
+      assert File.read!(Path.join(server.directory, "server.jar")) == "OLD JAR"
+      refute Repo.exists?(from b in Backup, where: b.server_id == ^server.id)
+    end
+
+    test "a confirmed downgrade proceeds", %{data_dir: data_dir} do
+      stub_apis()
+      server = seeded_server(data_dir, %{version: "26.1.2"})
+
+      assert {:ok, _result} =
+               Servers.migrate_server(scope(), server.id, "vanilla", "1.21.11",
+                 data_dir: data_dir,
+                 confirm_downgrade: true
+               )
+
+      assert File.read!(Path.join(server.directory, "server.jar")) == @jar_bytes
+      refute File.exists?(Path.join(server.directory, "server.jar.previous"))
+    end
+
+    test "downgrade?/2 compares numeric segments and ignores pre-release suffixes" do
+      assert Servers.downgrade?("1.21.11", "1.21.4")
+      assert Servers.downgrade?("26.1", "1.21.11")
+      refute Servers.downgrade?("1.21.4", "1.21.11")
+      refute Servers.downgrade?("26.4", "26.4-rc-2")
+    end
+
     test "rejects an unsupported server type", %{data_dir: data_dir} do
       server = seeded_server(data_dir)
 

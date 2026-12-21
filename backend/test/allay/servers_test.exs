@@ -5,6 +5,7 @@ defmodule Allay.ServersTest do
   import Allay.AccountsFixtures
 
   alias Allay.Accounts
+  alias Allay.Backups.{Backup, BackupWorker}
   alias Allay.Minecraft.Properties
   alias Allay.Runtime
   alias Allay.Runtime.{Event, FakeRcon}
@@ -227,6 +228,33 @@ defmodule Allay.ServersTest do
       srv = server_fixture()
       assert :ok = Servers.delete_server(sc, srv.id)
       assert {:error, :not_found} = Servers.get_server(sc, srv.id)
+    end
+
+    test "delete_server removes backup archives and cancels pending jobs" do
+      sc = scope()
+      srv = server_fixture()
+      data_dir = Path.join(System.tmp_dir!(), "del-#{System.unique_integer([:positive])}")
+      archive = Path.join([data_dir, "backups", "#{srv.id}_x.tar.gz"])
+      File.mkdir_p!(Path.dirname(archive))
+      File.write!(archive, "tar")
+      on_exit(fn -> File.rm_rf!(data_dir) end)
+
+      Repo.insert!(%Backup{
+        server_id: srv.id,
+        filename: Path.basename(archive),
+        type: "manual",
+        status: "completed"
+      })
+
+      {:ok, job} =
+        %{server_id: srv.id, type: "scheduled"}
+        |> BackupWorker.new(schedule_in: 3_600)
+        |> Oban.insert()
+
+      assert :ok = Servers.delete_server(sc, srv.id, data_dir: data_dir)
+
+      refute File.exists?(archive)
+      assert Repo.reload!(job).state == "cancelled"
     end
   end
 
