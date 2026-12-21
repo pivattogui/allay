@@ -1,10 +1,8 @@
-import { useAuthStore } from '../stores'
 import type { Backup, Server } from '../types/server'
-import { backendUrl, backendFetch as fetch } from './backend'
+import { backendUrl, currentAuthToken, backendFetch as fetch } from './backend'
 
 export function getAuthHeaders(): HeadersInit {
-  // Use store's token as single source of truth
-  const token = useAuthStore.getState().token
+  const token = currentAuthToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
@@ -47,6 +45,14 @@ export async function setupAdmin(username: string, password: string): Promise<{ 
     throw new Error(data.error || 'Setup failed')
   }
   return res.json()
+}
+
+// Revokes the token server-side. Best effort: the client forgets it anyway.
+export async function revokeSession(token: string): Promise<void> {
+  await fetch('/api/auth/session', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
 }
 
 // Servers
@@ -314,7 +320,7 @@ export function analyzeImport(
     xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
 
     xhr.open('POST', backendUrl(`/api/backups/${serverId}/import/analyze`))
-    const token = useAuthStore.getState().token
+    const token = currentAuthToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.setRequestHeader('x-filename', encodeURIComponent(file.name))

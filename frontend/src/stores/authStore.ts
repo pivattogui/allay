@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { checkAuthMe, checkAuthStatus } from '../lib/api'
+import { checkAuthMe, checkAuthStatus, revokeSession } from '../lib/api'
+import { setAuthTokenProvider, setUnauthorizedHandler } from '../lib/backend'
+import { queryClient } from '../lib/queryClient'
 
 interface AuthState {
   isAuthenticated: boolean | null
@@ -11,6 +13,8 @@ interface AuthState {
   checkAuth: () => Promise<void>
   login: (token: string) => void
   logout: () => void
+  // Forgets an already-invalid token without calling the server again.
+  expireSession: () => void
   setSetupRequired: (required: boolean) => void
 }
 
@@ -54,7 +58,14 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
+        const token = get().token
+        if (token) revokeSession(token).catch(() => {})
+        get().expireSession()
+      },
+
+      expireSession: () => {
         localStorage.removeItem('token')
+        queryClient.clear()
         set({ isAuthenticated: false, token: null })
       },
 
@@ -68,3 +79,9 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 )
+
+setAuthTokenProvider(() => useAuthStore.getState().token)
+
+setUnauthorizedHandler(() => {
+  if (useAuthStore.getState().token) useAuthStore.getState().expireSession()
+})
