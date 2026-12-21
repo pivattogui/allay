@@ -24,13 +24,13 @@ export function useWebSocket({ serverId, channels, onLog, onMetrics, onStatus }:
       onStatus: (...args) => callbacksRef.current.onStatus?.(...args),
     })
 
-    subscribe(serverId, channels)
+    // Rebuilt from the string key: a fresh `channels` array each render would
+    // otherwise resubscribe on every render.
+    subscribe(serverId, channelsKey.split(',') as typeof channels)
 
     return () => {
       setCallbacks({ onLog: undefined, onMetrics: undefined, onStatus: undefined })
     }
-    // channelsKey is a stable string derived from channels array
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId, channelsKey, subscribe, setCallbacks])
 
   return { connected: isConnected }

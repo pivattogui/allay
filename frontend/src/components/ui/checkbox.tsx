@@ -3,15 +3,17 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-interface CheckboxProps extends React.InputHTMLAttributes<HTMLInputElement> {
+interface CheckboxProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> {
   checked?: boolean
   onCheckedChange?: (checked: boolean) => void
 }
 
-const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className, checked, onCheckedChange, ...props }, _ref) => {
+const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
+  ({ className, checked, onCheckedChange, ...props }, ref) => {
     return (
+      // biome-ignore lint/a11y/useSemanticElements: a styled button with role="checkbox" and aria-checked (the Radix/shadcn pattern) keeps the custom check icon; a native input cannot render it
       <button
+        ref={ref}
         type="button"
         role="checkbox"
         aria-checked={checked}
@@ -23,7 +25,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
           className,
         )}
         onClick={() => onCheckedChange?.(!checked)}
-        {...(props as any)}
+        {...props}
       >
         {checked && <Check className="h-3 w-3 mx-auto" />}
       </button>

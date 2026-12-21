@@ -50,7 +50,14 @@ function MetricCard({ icon, label, value, subValue, percentage, color, data, raw
 
       {/* Sparkline Chart */}
       <div className="mb-3">
-        <SparkLine data={data} rawData={rawData} unit={unit} color={colorHex[color]} height={36} />
+        <SparkLine
+          data={data}
+          rawData={rawData}
+          unit={unit}
+          color={colorHex[color]}
+          height={36}
+          label={`${label} over time`}
+        />
       </div>
 
       {/* Progress bar */}

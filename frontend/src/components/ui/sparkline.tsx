@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 
 interface SparkLineProps {
   data: number[]
+  label: string
   rawData?: number[]
   unit?: string
   color?: string
@@ -12,6 +13,7 @@ interface SparkLineProps {
 
 export function SparkLine({
   data,
+  label,
   rawData,
   unit = '',
   color = '#3b82f6',
@@ -104,7 +106,10 @@ export function SparkLine({
         preserveAspectRatio="none"
         className={`w-full cursor-crosshair ${className}`}
         style={{ height }}
+        role="img"
+        aria-label={label}
       >
+        <title>{label}</title>
         <defs>
           <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor={color} stopOpacity="0.3" />
