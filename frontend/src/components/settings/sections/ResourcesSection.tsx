@@ -7,6 +7,7 @@ import { Slider } from '@/components/ui/slider'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfig'
+import { maxServerRamMb, useSystemInfo } from '@/hooks/useSystemInfo'
 
 interface ResourcesSectionProps {
   serverId: string
@@ -21,6 +22,10 @@ export function ResourcesSection({ serverId, config, isRunning }: ResourcesSecti
   const { toast } = useToast()
 
   const updateConfig = useUpdateServerConfig(serverId)
+  const { data: systemInfo } = useSystemInfo()
+  const hostRamMb = systemInfo?.totalRamMb ?? null
+  // Never clip a value that is already saved, even if the host shrank since.
+  const ramLimit = Math.max(maxServerRamMb(hostRamMb), config.ramMaxMb)
 
   const hasChanges = ramMin !== config.ramMinMb || ramMax !== config.ramMaxMb || jvmArgs !== (config.jvmArgs || '')
 
@@ -81,27 +86,34 @@ export function ResourcesSection({ serverId, config, isRunning }: ResourcesSecti
               <span className="text-sm text-muted-foreground">Maximum</span>
               <Badge variant="outline">{formatRam(ramMax)}</Badge>
             </div>
-            <Slider value={[ramMax]} min={ramMin} max={32768} step={256} onValueChange={([v]) => setRamMax(v)} />
+            <Slider value={[ramMax]} min={ramMin} max={ramLimit} step={256} onValueChange={([v]) => setRamMax(v)} />
           </div>
         </div>
 
         {/* Quick Presets */}
         <div className="flex gap-2">
           <span className="text-sm text-muted-foreground">Presets:</span>
-          {[1024, 2048, 4096, 8192].map((preset) => (
-            <Button
-              key={preset}
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setRamMin(Math.min(preset, ramMin))
-                setRamMax(preset)
-              }}
-            >
-              {formatRam(preset)}
-            </Button>
-          ))}
+          {[1024, 2048, 4096, 8192]
+            .filter((preset) => preset <= ramLimit)
+            .map((preset) => (
+              <Button
+                key={preset}
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setRamMin(Math.min(preset, ramMin))
+                  setRamMax(preset)
+                }}
+              >
+                {formatRam(preset)}
+              </Button>
+            ))}
         </div>
+        {hostRamMb && (
+          <p className="text-xs text-muted-foreground">
+            Host memory available to Allay: {formatRam(hostRamMb)}. Leave room for the OS and other servers.
+          </p>
+        )}
       </div>
 
       {/* JVM Arguments */}

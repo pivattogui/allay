@@ -162,27 +162,11 @@ export interface ServerType {
   description: string
 }
 
-export async function fetchServerTypes(): Promise<ServerType[]> {
-  const res = await fetch('/api/server-types', {
-    headers: getAuthHeaders(),
-  })
-  if (!res.ok) throw new Error('Failed to fetch server types')
-  const data = await res.json()
-  return data.types
-}
-
-export async function fetchVersions(type: string): Promise<string[]> {
-  const res = await fetch(`/api/server-types/${type}/versions`, {
-    headers: getAuthHeaders(),
-  })
-  if (!res.ok) throw new Error('Failed to fetch versions')
-  const data = await res.json()
-  return data.versions
-}
-
 // System
 export interface SystemInfo {
   portRange?: { min: number; max: number }
+  totalRamMb?: number | null
+  scheduleTimezone?: string
 }
 
 export async function fetchSystemInfo(): Promise<SystemInfo> {

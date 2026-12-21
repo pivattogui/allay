@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { useCreateServer } from '@/hooks/useServerActions'
+import { maxServerRamMb, SERVER_RAM_LIMIT_MB } from '@/hooks/useSystemInfo'
 import { fetchSystemInfo, fetchSystemServerTypes, fetchSystemVersions } from '@/lib/api'
 
 interface ServerType {
@@ -29,6 +30,7 @@ export function CreateServerPage() {
 
   // Port range from system config
   const [portRange, setPortRange] = useState({ min: 25565, max: 25575 })
+  const [ramLimit, setRamLimit] = useState(SERVER_RAM_LIMIT_MB)
 
   // Server types fetched from API
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
@@ -49,6 +51,7 @@ export function CreateServerPage() {
           setPortRange(data.portRange)
           setPort(String(data.portRange.min))
         }
+        setRamLimit(maxServerRamMb(data.totalRamMb))
       } catch (_err) {}
     }
     loadPortRange()
@@ -118,6 +121,11 @@ export function CreateServerPage() {
     const ramMaxNum = parseInt(ramMax, 10)
     if (Number.isNaN(ramMinNum) || Number.isNaN(ramMaxNum) || ramMinNum < 512 || ramMaxNum < ramMinNum) {
       toast.error('Invalid RAM configuration')
+      return
+    }
+
+    if (ramMaxNum > ramLimit) {
+      toast.error(`Maximum RAM cannot exceed ${ramLimit} MB on this host`)
       return
     }
 
@@ -245,31 +253,40 @@ export function CreateServerPage() {
               <Separator />
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">Memory (RAM)</label>
+                <p id="ram-label" className="text-sm font-medium text-foreground">
+                  Memory (RAM)
+                </p>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Input
                       type="number"
                       value={ramMin}
                       onChange={(e) => setRamMin(e.target.value)}
+                      aria-labelledby="ram-label ram-min-hint"
                       placeholder="1024"
                       min={512}
                       required
                       disabled={loading}
                     />
-                    <p className="text-xs text-muted-foreground mt-1">Minimum (MB)</p>
+                    <p id="ram-min-hint" className="text-xs text-muted-foreground mt-1">
+                      Minimum (MB)
+                    </p>
                   </div>
                   <div>
                     <Input
                       type="number"
                       value={ramMax}
                       onChange={(e) => setRamMax(e.target.value)}
+                      aria-labelledby="ram-label ram-max-hint"
                       placeholder="2048"
                       min={512}
+                      max={ramLimit}
                       required
                       disabled={loading}
                     />
-                    <p className="text-xs text-muted-foreground mt-1">Maximum (MB)</p>
+                    <p id="ram-max-hint" className="text-xs text-muted-foreground mt-1">
+                      Maximum (MB, up to {ramLimit})
+                    </p>
                   </div>
                 </div>
               </div>
