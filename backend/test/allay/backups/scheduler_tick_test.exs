@@ -4,57 +4,59 @@ defmodule Allay.Backups.SchedulerTickTest do
 
   import Allay.ServersFixtures
 
+  alias Allay.Backups.Backup
   alias Allay.Backups.BackupConfig
   alias Allay.Backups.BackupWorker
   alias Allay.Backups.SchedulerTick
   alias Allay.Repo
 
-  describe "due?/2 — interval < 60 (minutes divisible)" do
-    test "15-minute interval matches :00/:15/:30/:45" do
-      for minute <- [0, 15, 30, 45] do
-        assert SchedulerTick.due?(15, ~U[2026-06-12 10:00:00Z] |> Map.put(:minute, minute))
-      end
+  @now ~U[2026-06-12 10:00:00Z]
+
+  describe "due?/3" do
+    test "no previous scheduled backup is due" do
+      assert SchedulerTick.due?(60, nil, @now)
     end
 
-    test "15-minute interval does not match :07" do
-      refute SchedulerTick.due?(15, ~U[2026-06-12 10:07:00Z])
-    end
-  end
-
-  describe "due?/2 — interval >= 60 (hours divisible at minute 0)" do
-    test "90-minute interval (div=1) matches any hour at minute 0" do
-      assert SchedulerTick.due?(90, ~U[2026-06-12 03:00:00Z])
-      assert SchedulerTick.due?(90, ~U[2026-06-12 17:00:00Z])
+    test "uses elapsed time, not clock alignment" do
+      assert SchedulerTick.due?(45, DateTime.add(@now, -45, :minute), @now)
+      refute SchedulerTick.due?(45, DateTime.add(@now, -30, :minute), @now)
+      assert SchedulerTick.due?(90, DateTime.add(@now, -90, :minute), @now)
+      refute SchedulerTick.due?(90, DateTime.add(@now, -60, :minute), @now)
     end
 
-    test "90-minute interval does not match minute 30" do
-      refute SchedulerTick.due?(90, ~U[2026-06-12 03:30:00Z])
+    test "tolerates tick jitter of a few seconds" do
+      assert SchedulerTick.due?(60, DateTime.add(@now, -(60 * 60 - 5), :second), @now)
     end
 
-    test "60-minute interval matches :00 of every hour" do
-      assert SchedulerTick.due?(60, ~U[2026-06-12 03:00:00Z])
-    end
-
-    test "60-minute interval does not match :30" do
-      refute SchedulerTick.due?(60, ~U[2026-06-12 03:30:00Z])
-    end
-
-    test "120-minute interval (div=2) matches even hours at minute 0" do
-      assert SchedulerTick.due?(120, ~U[2026-06-12 02:00:00Z])
-    end
-
-    test "120-minute interval does not match odd hour 3" do
-      refute SchedulerTick.due?(120, ~U[2026-06-12 03:00:00Z])
+    test "non-positive intervals are never due" do
+      refute SchedulerTick.due?(0, nil, @now)
+      refute SchedulerTick.due?(-5, nil, @now)
     end
   end
 
-  describe "due?/2 — non-positive intervals" do
-    test "0 never matches" do
-      refute SchedulerTick.due?(0, ~U[2026-06-12 00:00:00Z])
+  describe "active?/2" do
+    test "players online now" do
+      assert SchedulerTick.active?(%{online: 2, last_seen_at: nil}, @now)
     end
 
-    test "negative never matches" do
-      refute SchedulerTick.due?(-5, ~U[2026-06-12 00:00:00Z])
+    test "a player seen after the last scheduled backup" do
+      last_backup_at = DateTime.add(@now, -60, :minute)
+      seen_at = DateTime.add(@now, -10, :minute)
+      assert SchedulerTick.active?(%{online: 0, last_seen_at: seen_at}, last_backup_at)
+    end
+
+    test "idle since the last scheduled backup" do
+      last_backup_at = DateTime.add(@now, -10, :minute)
+      seen_at = DateTime.add(@now, -60, :minute)
+      refute SchedulerTick.active?(%{online: 0, last_seen_at: seen_at}, last_backup_at)
+    end
+
+    test "never had players" do
+      refute SchedulerTick.active?(%{online: 0, last_seen_at: nil}, nil)
+    end
+
+    test "seen once and never backed up" do
+      assert SchedulerTick.active?(%{online: 0, last_seen_at: @now}, nil)
     end
   end
 
@@ -74,64 +76,68 @@ defmodule Allay.Backups.SchedulerTickTest do
     |> Repo.insert!()
   end
 
-  describe "perform/1 — enqueues BackupWorker for due, populated servers" do
+  defp scheduled_backup_fixture(server_id, inserted_at, status \\ "completed") do
+    Repo.insert!(%Backup{
+      server_id: server_id,
+      filename: "#{server_id}_#{System.unique_integer([:positive])}.tar.gz",
+      type: "scheduled",
+      status: status,
+      inserted_at: inserted_at
+    })
+  end
+
+  describe "perform/1" do
     setup do
-      # Freeze "now" at minute 0 so a 60-minute interval is due.
-      now = ~U[2026-06-12 10:00:00Z]
+      active = server_fixture()
+      idle = server_fixture()
+      recently_backed_up = server_fixture()
+      left_after_backup = server_fixture()
 
-      due_with_players = server_fixture()
-      due_no_players = server_fixture()
-      not_due = server_fixture()
+      for server <- [active, idle, recently_backed_up, left_after_backup] do
+        config_fixture(server.id, 60)
+      end
 
-      # now = 10:00 UTC. 60-min → due; 180-min (div 3, rem(10,3)=1) → not due.
-      config_fixture(due_with_players.id, 60)
-      config_fixture(due_no_players.id, 60)
-      config_fixture(not_due.id, 180)
+      scheduled_backup_fixture(recently_backed_up.id, DateTime.add(@now, -20, :minute))
+      scheduled_backup_fixture(left_after_backup.id, DateTime.add(@now, -2, :hour))
 
-      # Seam: per-id player counts. not_due also has players but isn't due.
-      players = %{
-        due_with_players.id => 3,
-        due_no_players.id => 0,
-        not_due.id => 5
+      activity = %{
+        active.id => %{online: 3, last_seen_at: @now},
+        idle.id => %{online: 0, last_seen_at: nil},
+        recently_backed_up.id => %{online: 5, last_seen_at: @now},
+        left_after_backup.id => %{online: 0, last_seen_at: DateTime.add(@now, -30, :minute)}
       }
 
-      previous = Application.get_env(:allay, :player_count_fun)
-      Application.put_env(:allay, :player_count_fun, fn id -> Map.get(players, id, 0) end)
-      on_exit(fn -> restore_env(:player_count_fun, previous) end)
+      previous = Application.get_env(:allay, :player_activity_fun)
+      Application.put_env(:allay, :player_activity_fun, &Map.fetch!(activity, &1))
+      on_exit(fn -> restore_env(:player_activity_fun, previous) end)
+
+      assert :ok = perform_job(SchedulerTick, %{"now" => DateTime.to_iso8601(@now)})
 
       %{
-        now: now,
-        due_with_players: due_with_players,
-        due_no_players: due_no_players,
-        not_due: not_due
+        active: active,
+        idle: idle,
+        recently_backed_up: recently_backed_up,
+        left_after_backup: left_after_backup
       }
     end
 
-    test "enqueues for due server with players", ctx do
-      assert :ok = perform_job(SchedulerTick, %{"now" => DateTime.to_iso8601(ctx.now)})
-
+    test "enqueues for a due server with players online", ctx do
       assert_enqueued(
         worker: BackupWorker,
-        args: %{"server_id" => ctx.due_with_players.id, "type" => "scheduled"}
+        args: %{"server_id" => ctx.active.id, "type" => "scheduled"}
       )
     end
 
-    test "does not enqueue for due server with zero players", ctx do
-      assert :ok = perform_job(SchedulerTick, %{"now" => DateTime.to_iso8601(ctx.now)})
-
-      refute_enqueued(
-        worker: BackupWorker,
-        args: %{"server_id" => ctx.due_no_players.id}
-      )
+    test "enqueues when players left after the last scheduled backup", ctx do
+      assert_enqueued(worker: BackupWorker, args: %{"server_id" => ctx.left_after_backup.id})
     end
 
-    test "does not enqueue for not-due server", ctx do
-      assert :ok = perform_job(SchedulerTick, %{"now" => DateTime.to_iso8601(ctx.now)})
+    test "skips a server that never had players", ctx do
+      refute_enqueued(worker: BackupWorker, args: %{"server_id" => ctx.idle.id})
+    end
 
-      refute_enqueued(
-        worker: BackupWorker,
-        args: %{"server_id" => ctx.not_due.id}
-      )
+    test "skips a server whose interval has not elapsed", ctx do
+      refute_enqueued(worker: BackupWorker, args: %{"server_id" => ctx.recently_backed_up.id})
     end
   end
 

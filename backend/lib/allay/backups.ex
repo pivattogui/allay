@@ -5,12 +5,11 @@ defmodule Allay.Backups do
   per-server backup config. All public functions take `%Allay.Accounts.Scope{}`
   first (Phoenix 1.8 convention).
 
-  Archive mechanics mirror the legacy manager exactly: the row is inserted
-  `pending`/0 bytes BEFORE tar runs (the UI polls in-flight backups), jars are
-  always excluded and logs excluded unless `include_logs`, tar exit 0 or 1 is
-  treated as success (1 = "file changed while reading", routine on a live
-  server), and `save-on` is guaranteed by `try/after` even when the archive
-  fails.
+  Archive mechanics: the row is inserted `pending`/0 bytes BEFORE tar runs
+  (the UI polls in-flight backups), the root `server.jar` is always excluded
+  and logs excluded unless `include_logs`, tar exit 0 or 1 is treated as
+  success (1 = "file changed while reading", routine on a live server), and
+  `save-on` is guaranteed by `try/after` even when the archive fails.
   """
 
   import Ecto.Query
@@ -22,10 +21,11 @@ defmodule Allay.Backups do
   alias Allay.Backups.BackupConfig
   alias Allay.Repo
   alias Allay.Runtime
+  alias Allay.Runtime.Event
   alias Allay.Servers
   alias Allay.Servers.OperationLock
 
-  @default_save_wait_ms 3_000
+  @default_save_timeout_ms 120_000
   @default_max_backups 10
 
   @doc """
@@ -36,8 +36,8 @@ defmodule Allay.Backups do
     * `:data_dir` — overrides the configured data directory (tests).
     * `:runtime` — module implementing `status/1` and `send_command/2`
       (default `Allay.Runtime`); test seam for the running-server branch.
-    * `:save_wait_ms` — milliseconds to sleep after `save-all` (default 3000),
-      compressible in tests.
+    * `:save_timeout_ms` — how long to wait for the world save to finish
+      before archiving anyway (default 120000).
 
   Returns `{:ok, %Backup{}}`, `{:error, :not_found}` for an unknown server, or
   `{:error, {:backup_failed, output}}` when tar fails.
@@ -57,8 +57,12 @@ defmodule Allay.Backups do
         # Errors here are ignored on purpose: a flaky console must not block the
         # archive. The save-on counterpart is guaranteed by the try/after below.
         runtime.send_command(server_id, "save-off")
-        runtime.send_command(server_id, "save-all")
-        Process.sleep(Keyword.get(opts, :save_wait_ms, @default_save_wait_ms))
+
+        save_world(
+          runtime,
+          server_id,
+          Keyword.get(opts, :save_timeout_ms, @default_save_timeout_ms)
+        )
       end
 
       try do
@@ -66,6 +70,39 @@ defmodule Allay.Backups do
       after
         if running?, do: runtime.send_command(server_id, "save-on")
       end
+    end
+  end
+
+  # `save-all flush` writes every chunk before Minecraft logs "Saved the
+  # game", so that line marks a consistent world on disk. It is awaited on the
+  # log stream rather than the RCON reply: the reply can outlive the console's
+  # short RCON timeout on a large world, while the save itself keeps going.
+  defp save_world(runtime, server_id, timeout_ms) do
+    :ok = runtime.subscribe(server_id)
+
+    try do
+      runtime.send_command(server_id, "save-all flush")
+      await_saved(server_id, System.monotonic_time(:millisecond) + timeout_ms)
+    after
+      runtime.unsubscribe(server_id)
+    end
+  end
+
+  defp await_saved(server_id, deadline) do
+    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      %Event{server_id: ^server_id, type: :log, data: %{message: message}} ->
+        if String.contains?(message, "Saved the game"),
+          do: :ok,
+          else: await_saved(server_id, deadline)
+    after
+      remaining ->
+        Logger.warning(
+          "backup of #{server_id}: world save not confirmed in time; archiving anyway"
+        )
+
+        :timeout
     end
   end
 
@@ -115,7 +152,7 @@ defmodule Allay.Backups do
 
     args =
       ["--use-compress-program=gzip -1", "-cf", archive_path] ++
-        exclude_args(server.id) ++
+        exclude_args(server.id, base) ++
         ["-C", parent, base]
 
     case System.cmd(Keyword.get(opts, :tar_cmd, "tar"), args, stderr_to_stdout: true) do
@@ -124,9 +161,13 @@ defmodule Allay.Backups do
     end
   end
 
-  defp exclude_args(server_id) do
-    base = ["--exclude=*.jar"]
-    if include_logs?(server_id), do: base, else: base ++ ["--exclude=logs"]
+  # Only the root server.jar is excluded: it is reseeded on restore and
+  # re-downloadable, while plugins/*.jar and mods/*.jar are user content that
+  # restore would otherwise delete. Anchoring on the directory basename keeps
+  # nested server.jar files; GNU tar and bsdtar both match it that way.
+  defp exclude_args(server_id, base) do
+    jar_exclude = ["--exclude=#{base}/server.jar"]
+    if include_logs?(server_id), do: jar_exclude, else: jar_exclude ++ ["--exclude=logs"]
   end
 
   # No config row → logs excluded (legacy `backupConfig?.includeLogs` is falsy).
@@ -167,7 +208,7 @@ defmodule Allay.Backups do
   Restores a server's directory from a backup archive using the legacy
   rename-aside rollback: the live directory is moved to a `_pre_restore_`
   sibling (never deleted), the archive is extracted into the parent, the
-  server jar is reseeded from the set-aside copy (archives exclude jars), and
+  server jar is reseeded from the set-aside copy (archives exclude it), and
   the set-aside copy is removed. On any failure the partial restore is wiped
   and the set-aside directory is renamed back, leaving the original intact.
 
@@ -210,6 +251,17 @@ defmodule Allay.Backups do
       {:ok, _} = Repo.delete(backup)
       :ok
     end
+  end
+
+  @doc """
+  Unlinks every archive file of a server that is being deleted. The rows go
+  with the server through the FK cascade; without this the files would stay
+  orphaned under `DATA_DIR/backups`. `opts` accepts `:data_dir`.
+  """
+  def delete_server_archives(server_id, opts \\ []) do
+    from(b in Backup, where: b.server_id == ^server_id)
+    |> Repo.all()
+    |> Enum.each(&File.rm(archive_path(&1, opts)))
   end
 
   @doc """
@@ -281,9 +333,10 @@ defmodule Allay.Backups do
   end
 
   # Retention runs after a successful create. No config row → skip entirely
-  # (legacy parity). Otherwise keep `max_backups` (||10) newest rows of ANY
-  # status/type; per-item failures are swallowed so one bad unlink can't strand
-  # the rest.
+  # (legacy parity). Otherwise keep the `max_backups` (||10) newest SCHEDULED
+  # rows: manual, pre-import and pre-migration backups are safety points the
+  # user took on purpose and must not be rotated out by the schedule.
+  # Per-item failures are swallowed so one bad unlink can't strand the rest.
   defp apply_retention(server_id, data_dir) do
     case Repo.get_by(BackupConfig, server_id: server_id) do
       nil ->
@@ -292,7 +345,10 @@ defmodule Allay.Backups do
       config ->
         max = config.max_backups || @default_max_backups
 
-        from(b in Backup, where: b.server_id == ^server_id, order_by: [desc: b.inserted_at])
+        from(b in Backup,
+          where: b.server_id == ^server_id and b.type == "scheduled",
+          order_by: [desc: b.inserted_at]
+        )
         |> Repo.all()
         |> Enum.drop(max)
         |> Enum.each(&prune_backup(&1, data_dir))
