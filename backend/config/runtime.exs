@@ -36,6 +36,12 @@ if config_env() != :test do
     config :allay, :mc_port_range, mc_port_min..mc_port_max
   end
 
+  # IANA zone name (e.g. America/Sao_Paulo) for scheduled restart cron
+  # expressions. Validated at boot by Allay.Schedule.
+  if timezone = env!("ALLAY_TIMEZONE", :string, nil) do
+    config :allay, :schedule_timezone, timezone
+  end
+
   # Colon-separated JDK install roots (e.g. an asdf/Homebrew root for native
   # dev). Each is scanned for `<entry>/bin/java`. Overrides the Linux defaults.
   if scan_dirs = env!("JAVA_SCAN_DIRS", :string, nil) do

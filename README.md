@@ -227,6 +227,7 @@ Backend variables belong in `backend/.env` for native development or in the back
 | `PORT` | Optional | `4000` | Backend HTTP port |
 | `POOL_SIZE` | Optional | `10` | Ecto connection pool size |
 | `JAVA_SCAN_DIRS` | Optional | Platform defaults | Colon-separated JDK installation roots |
+| `ALLAY_TIMEZONE` | Optional | `Etc/UTC` | IANA time zone used to evaluate scheduled restart cron expressions |
 
 Frontend configuration belongs in `frontend/.env` or the build environment:
 

@@ -45,4 +45,23 @@ defmodule Allay.Servers.RestartTickTest do
     refute_enqueued(worker: RestartWorker, args: %{"server_id" => server.id})
     assert_enqueued(worker: RestartWorker, args: %{"server_id" => ok_server.id})
   end
+
+  describe "with ALLAY_TIMEZONE set" do
+    setup do
+      previous = Application.fetch_env!(:allay, :schedule_timezone)
+      Application.put_env(:allay, :schedule_timezone, "America/Sao_Paulo")
+      on_exit(fn -> Application.put_env(:allay, :schedule_timezone, previous) end)
+    end
+
+    test "matches the cron against local wall-clock time" do
+      # 10:00 UTC is 07:00 in Sao Paulo (UTC-3, no DST in 2026).
+      local = server_fixture(%{restart_schedule: "0 7 * * *"})
+      utc = server_fixture(%{restart_schedule: "0 10 * * *"})
+
+      assert :ok = perform_job(RestartTick, %{"now" => now_iso()})
+
+      assert_enqueued(worker: RestartWorker, args: %{"server_id" => local.id})
+      refute_enqueued(worker: RestartWorker, args: %{"server_id" => utc.id})
+    end
+  end
 end
