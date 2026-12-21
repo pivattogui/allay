@@ -44,6 +44,41 @@ defmodule Allay.Minecraft.VersionsTest do
     end)
   end
 
+  # Fill v3: `/versions` lists versions newest-first; `/versions/:id/builds`
+  # must be called with `channel=STABLE` and returns builds newest-first.
+  defp stub_paper(stable_builds_by_version, version_ids) do
+    Req.Test.stub(Allay.Minecraft.APIStub, fn conn ->
+      assert conn.host == "fill.papermc.io"
+
+      case String.split(conn.request_path, "/", trim: true) do
+        ["v3", "projects", "paper", "versions"] ->
+          Req.Test.json(conn, %{"versions" => Enum.map(version_ids, &paper_version_entry/1)})
+
+        ["v3", "projects", "paper", "versions", version, "builds"] ->
+          assert URI.decode_query(conn.query_string) == %{"channel" => "STABLE"}
+          respond_with_builds(conn, Map.fetch(stable_builds_by_version, version))
+      end
+    end)
+  end
+
+  defp respond_with_builds(conn, {:ok, builds}), do: Req.Test.json(conn, builds)
+  defp respond_with_builds(conn, :error), do: Plug.Conn.send_resp(conn, 404, "unknown version")
+
+  defp paper_version_entry(id), do: %{"version" => %{"id" => id}, "builds" => [1]}
+
+  defp stable_build(id) do
+    %{
+      "id" => id,
+      "channel" => "STABLE",
+      "downloads" => %{
+        "server:default" => %{
+          "url" => "https://fill-data.example/paper-#{id}.jar",
+          "checksums" => %{"sha256" => "sha256-#{id}"}
+        }
+      }
+    }
+  end
+
   describe "available_versions/1" do
     test "vanilla: releases only, max 20, manifest order" do
       stub_routes(%{
@@ -53,12 +88,41 @@ defmodule Allay.Minecraft.VersionsTest do
       assert {:ok, ["26.1.2", "1.21.11"]} = Versions.available_versions(:vanilla)
     end
 
-    test "paper: reversed to newest-first, max 20" do
-      stub_routes(%{
-        {"api.papermc.io", "/v2/projects/paper"} => %{"versions" => ["1.20.1", "1.21.11"]}
-      })
+    test "paper: newest-first, only versions with a STABLE build" do
+      stub_paper(
+        %{
+          "26.4.1" => [],
+          "1.21.11" => [stable_build(133)],
+          "1.20.1" => [stable_build(7)],
+          "1.19.4" => [stable_build(3)]
+        },
+        ["26.4.1", "1.21.11", "1.20.1", "1.19.4"]
+      )
 
-      assert {:ok, ["1.21.11", "1.20.1"]} = Versions.available_versions(:paper)
+      assert {:ok, ["1.21.11", "1.20.1", "1.19.4"]} = Versions.available_versions(:paper)
+    end
+
+    test "paper: stops at 20 stable versions" do
+      ids = for minor <- 30..1//-1, do: "1.#{minor}"
+      stub_paper(Map.new(ids, &{&1, [stable_build(1)]}), ids)
+
+      assert {:ok, versions} = Versions.available_versions(:paper)
+      assert versions == Enum.take(ids, 20)
+    end
+
+    test "paper: a failing build lookup surfaces an error" do
+      Req.Test.stub(Allay.Minecraft.APIStub, fn conn ->
+        case conn.request_path do
+          "/v3/projects/paper/versions" ->
+            Req.Test.json(conn, %{"versions" => [paper_version_entry("1.21.11")]})
+
+          _ ->
+            Plug.Conn.send_resp(conn, 500, "boom")
+        end
+      end)
+
+      assert {:error, message} = Versions.available_versions(:paper)
+      assert message =~ "500"
     end
   end
 
@@ -128,39 +192,40 @@ defmodule Allay.Minecraft.VersionsTest do
   end
 
   describe "download_spec/2" do
-    test "vanilla carries url and sha1 from the version metadata" do
+    test "vanilla carries url and sha1 checksum from the version metadata" do
       stub_routes(%{
         {"launchermeta.mojang.com", "/mc/game/version_manifest.json"} => @manifest,
         {"piston-meta.example", "/26.1.2.json"} => @meta_26_1_2
       })
 
-      assert {:ok, %{url: "https://piston-data.example/server-26.1.2.jar", sha1: "abc123"}} =
+      assert {:ok,
+              %{url: "https://piston-data.example/server-26.1.2.jar", checksum: {:sha1, "abc123"}}} =
                Versions.download_spec(:vanilla, "26.1.2")
     end
 
-    test "paper resolves the LAST build and assembles the download url" do
-      stub_routes(%{
-        {"api.papermc.io", "/v2/projects/paper/versions/1.21.11/builds"} => %{
-          "builds" => [%{"build" => 10}, %{"build" => 42}]
-        },
-        {"api.papermc.io", "/v2/projects/paper/versions/1.21.11/builds/42"} => %{
-          "downloads" => %{"application" => %{"name" => "paper-1.21.11-42.jar"}}
-        }
-      })
+    test "paper resolves the newest STABLE build with its sha256" do
+      stub_paper(%{"1.21.11" => [stable_build(42), stable_build(10)]}, ["1.21.11"])
 
-      assert {:ok, %{url: url, sha1: nil}} = Versions.download_spec(:paper, "1.21.11")
+      assert {:ok, %{url: url, checksum: {:sha256, "sha256-42"}}} =
+               Versions.download_spec(:paper, "1.21.11")
 
-      assert url ==
-               "https://api.papermc.io/v2/projects/paper/versions/1.21.11/builds/42/downloads/paper-1.21.11-42.jar"
+      assert url == "https://fill-data.example/paper-42.jar"
     end
 
-    test "paper with no builds errors" do
-      stub_routes(%{
-        {"api.papermc.io", "/v2/projects/paper/versions/0.0.0/builds"} => %{"builds" => []}
-      })
+    test "paper without a STABLE build errors" do
+      stub_paper(%{"26.4.1" => []}, ["26.4.1"])
 
-      assert {:error, message} = Versions.download_spec(:paper, "0.0.0")
-      assert message =~ "0.0.0"
+      assert {:error, message} = Versions.download_spec(:paper, "26.4.1")
+      assert message =~ "No stable build"
+      assert message =~ "26.4.1"
+    end
+
+    test "paper build without a sha256 checksum errors" do
+      build = %{"id" => 1, "downloads" => %{"server:default" => %{"url" => "https://x/y.jar"}}}
+      stub_paper(%{"1.21.11" => [build]}, ["1.21.11"])
+
+      assert {:error, message} = Versions.download_spec(:paper, "1.21.11")
+      assert message =~ "1.21.11"
     end
 
     test "vanilla metadata without server download errors" do
@@ -173,10 +238,8 @@ defmodule Allay.Minecraft.VersionsTest do
       assert message =~ "26.1.2"
     end
 
-    test "paper body without builds key errors" do
-      stub_routes(%{
-        {"api.papermc.io", "/v2/projects/paper/versions/0.0.0/builds"} => %{"unexpected" => true}
-      })
+    test "paper unknown version errors" do
+      stub_paper(%{}, [])
 
       assert {:error, message} = Versions.download_spec(:paper, "0.0.0")
       assert message =~ "0.0.0"

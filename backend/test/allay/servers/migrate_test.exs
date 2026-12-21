@@ -34,17 +34,29 @@ defmodule Allay.Servers.MigrateTest do
     }
   }
 
-  @paper_builds %{"builds" => [%{"build" => 100}]}
-  @paper_build_info %{"downloads" => %{"application" => %{"name" => "paper-1.21.11-100.jar"}}}
+  @paper_stable_builds [
+    %{
+      "id" => 100,
+      "channel" => "STABLE",
+      "downloads" => %{
+        "server:default" => %{
+          "url" => "https://fill-data.example/paper-1.21.11-100.jar",
+          "checksums" => %{
+            "sha256" => :crypto.hash(:sha256, @jar_bytes) |> Base.encode16(case: :lower)
+          }
+        }
+      }
+    }
+  ]
 
   defp scope do
     user = user_fixture()
     Accounts.Scope.for_user(user)
   end
 
-  # Stubs all three API surfaces: Mojang manifest + piston-meta (java gate, both
-  # types) and papermc builds (paper jar download). Vanilla jar lands on
-  # piston-data; paper jar on the papermc downloads path.
+  # Stubs all API surfaces: Mojang manifest + piston-meta (java gate, both
+  # types) and Fill builds (paper jar download). Vanilla jar lands on
+  # piston-data; paper jar on fill-data.
   defp stub_apis do
     Req.Test.stub(Allay.Minecraft.APIStub, fn conn ->
       case {conn.host, conn.request_path} do
@@ -57,13 +69,10 @@ defmodule Allay.Servers.MigrateTest do
         {"piston-data.example", _} ->
           Plug.Conn.send_resp(conn, 200, @jar_bytes)
 
-        {"api.papermc.io", "/v2/projects/paper/versions/1.21.11/builds"} ->
-          Req.Test.json(conn, @paper_builds)
+        {"fill.papermc.io", "/v3/projects/paper/versions/1.21.11/builds"} ->
+          Req.Test.json(conn, @paper_stable_builds)
 
-        {"api.papermc.io", "/v2/projects/paper/versions/1.21.11/builds/100"} ->
-          Req.Test.json(conn, @paper_build_info)
-
-        {"api.papermc.io", _} ->
+        {"fill-data.example", _} ->
           Plug.Conn.send_resp(conn, 200, @jar_bytes)
 
         _ ->
@@ -222,12 +231,12 @@ defmodule Allay.Servers.MigrateTest do
     test "jar download failure after backup leaves the backup row present and old jar intact",
          %{data_dir: data_dir} do
       # Paper migration: java gate (Mojang manifest + piston-meta) succeeds, but
-      # the papermc builds lookup 404s — download_spec fails BEFORE any unlink.
+      # the Fill builds lookup 404s — download_spec fails BEFORE any unlink.
       Req.Test.stub(Allay.Minecraft.APIStub, fn conn ->
         case conn.host do
           "launchermeta.mojang.com" -> Req.Test.json(conn, @manifest)
           "piston-meta.example" -> Req.Test.json(conn, @meta)
-          "api.papermc.io" -> Plug.Conn.send_resp(conn, 404, "gone")
+          "fill.papermc.io" -> Plug.Conn.send_resp(conn, 404, "gone")
           _ -> Plug.Conn.send_resp(conn, 404, "x")
         end
       end)
