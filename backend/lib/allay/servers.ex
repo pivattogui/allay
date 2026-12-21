@@ -206,15 +206,16 @@ defmodule Allay.Servers do
   end
 
   @doc """
-  Returns the server's parsed `server.properties` as a `{key => value}` map.
-  An absent file yields `{:ok, %{}}` (legacy GET /:id/properties parity).
+  Returns the server's parsed `server.properties` as a `{key => value}` map,
+  without the Allay-managed RCON keys. An absent file yields `{:ok, %{}}`
+  (legacy GET /:id/properties parity).
   """
   def get_properties(%Scope{} = scope, id) do
     with {:ok, server} <- get_server(scope, id) do
       path = Path.join(server.directory, "server.properties")
 
       case File.read(path) do
-        {:ok, raw} -> {:ok, Properties.parse(raw)}
+        {:ok, raw} -> {:ok, raw |> Properties.parse() |> Map.drop(Properties.rcon_keys())}
         {:error, _} -> {:ok, %{}}
       end
     end
@@ -222,10 +223,12 @@ defmodule Allay.Servers do
 
   @doc """
   Serializes `props` (a full key-value map) to the server's `server.properties`,
-  replacing the file. If the map carries a differing `server-port`, the DB port
-  follows it (and `rcon_port`); a port already held by another server is surfaced
-  as `port_conflict: true` and the DB is left untouched (legacy silently skipped
-  the update — here the conflict is reported).
+  replacing the file. User values for the RCON keys are discarded and the
+  provisioned credentials are written instead. If the map carries a differing
+  `server-port`, the DB port follows it (and `rcon_port`); a port already held
+  by another server is surfaced as `port_conflict: true` and the DB is left
+  untouched (legacy silently skipped the update — here the conflict is
+  reported).
 
   Returns `{:ok, %{needs_restart: bool, port_conflict: bool}}`.
   """
@@ -238,28 +241,36 @@ defmodule Allay.Servers do
   defp put_properties_locked(scope, id, props) do
     with {:ok, server} <- get_server(scope, id) do
       needs_restart = Runtime.status(id).state == :running
-      File.write!(properties_path(server), Properties.serialize(props))
-      port_conflict = sync_db_port(server, props["server-port"])
+
+      {port_conflict, server} = sync_db_port(server, props["server-port"])
+
+      props
+      |> Map.drop(Properties.rcon_keys())
+      |> Properties.serialize()
+      |> write_properties!(server)
+
       {:ok, %{needs_restart: needs_restart, port_conflict: port_conflict}}
     end
   end
 
   @doc """
-  Returns the raw `server.properties` content verbatim (comment-preserving).
-  `{:error, :properties_not_found}` when the file is absent.
+  Returns the raw `server.properties` content (comment-preserving), without the
+  Allay-managed RCON lines. `{:error, :properties_not_found}` when the file is
+  absent.
   """
   def get_properties_raw(%Scope{} = scope, id) do
     with {:ok, server} <- get_server(scope, id) do
       case File.read(properties_path(server)) do
-        {:ok, raw} -> {:ok, raw}
+        {:ok, raw} -> {:ok, Properties.drop_keys(raw, Properties.rcon_keys())}
         {:error, _} -> {:error, :properties_not_found}
       end
     end
   end
 
   @doc """
-  Writes `content` verbatim to `server.properties`. Port-sync semantics match
-  `put_properties/3`, with the new port parsed from the raw content.
+  Writes `content` to `server.properties` with the RCON keys forced to the
+  provisioned credentials. Port-sync semantics match `put_properties/3`, with
+  the new port parsed from the raw content.
 
   `needs_restart` is captured BEFORE the write (legacy raw-endpoint parity).
   Returns `{:ok, %{needs_restart: bool, port_conflict: bool}}`.
@@ -273,10 +284,11 @@ defmodule Allay.Servers do
   defp put_properties_raw_locked(scope, id, content) do
     with {:ok, server} <- get_server(scope, id) do
       needs_restart = Runtime.status(id).state == :running
-      File.write!(properties_path(server), content)
 
-      port_conflict =
+      {port_conflict, server} =
         sync_db_port(server, content |> Properties.parse() |> Map.get("server-port"))
+
+      write_properties!(content, server)
 
       {:ok, %{needs_restart: needs_restart, port_conflict: port_conflict}}
     end
@@ -286,30 +298,36 @@ defmodule Allay.Servers do
     Path.join(directory, "server.properties")
   end
 
+  defp write_properties!(raw, %Server{} = server) do
+    File.write!(
+      properties_path(server),
+      Properties.put_rcon(raw, server.rcon_port, server.rcon_password)
+    )
+  end
+
   # Reconciles the DB port with a `server-port` value supplied via properties.
-  # Returns true only when the requested port is held by another server (the
-  # caller surfaces this as port_conflict); the on-disk file already carries
-  # the user's value regardless. No DB write happens on no-change or conflict.
-  defp sync_db_port(_server, nil), do: false
+  # Returns `{port_conflict, server}`: the flag is true only when the requested
+  # port is held by another server (the file still carries the user's value),
+  # and `server` is the row the file is written from, so `rcon.port` follows a
+  # port change. No DB write happens on no-change or conflict.
+  defp sync_db_port(server, nil), do: {false, server}
 
   defp sync_db_port(%Server{} = server, raw_port) do
     case Integer.parse(raw_port) do
       {new_port, ""} when new_port != server.port ->
         if port_held_by_other?(new_port, server.id) do
-          true
+          {true, server}
         else
-          server
-          |> Ecto.Changeset.change(
-            port: new_port,
-            rcon_port: new_port + @rcon_port_offset
-          )
-          |> Repo.update!()
+          updated =
+            server
+            |> Ecto.Changeset.change(port: new_port, rcon_port: new_port + @rcon_port_offset)
+            |> Repo.update!()
 
-          false
+          {false, updated}
         end
 
       _ ->
-        false
+        {false, server}
     end
   end
 

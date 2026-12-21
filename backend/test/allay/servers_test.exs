@@ -346,7 +346,7 @@ defmodule Allay.ServersTest do
       assert {:error, :not_found} = Servers.get_properties(scope(), Ecto.UUID.generate())
     end
 
-    test "put_properties serializes the full map to disk" do
+    test "put_properties serializes the full map plus the managed RCON keys" do
       sc = scope()
       dir = dir_with_properties("server-port=25565\n")
       srv = server_fixture(%{port: 25_565, rcon_port: 35_565, directory: dir})
@@ -355,7 +355,14 @@ defmodule Allay.ServersTest do
                Servers.put_properties(sc, srv.id, %{"motd" => "new", "difficulty" => "hard"})
 
       props = Path.join(dir, "server.properties") |> File.read!() |> Properties.parse()
-      assert props == %{"motd" => "new", "difficulty" => "hard"}
+
+      assert props == %{
+               "motd" => "new",
+               "difficulty" => "hard",
+               "enable-rcon" => "true",
+               "rcon.port" => "35565",
+               "rcon.password" => srv.rcon_password
+             }
     end
 
     test "put_properties with a new server-port updates DB port and rcon_port" do
@@ -407,7 +414,7 @@ defmodule Allay.ServersTest do
       assert {:error, :properties_not_found} = Servers.get_properties_raw(sc, srv.id)
     end
 
-    test "put_properties_raw writes content verbatim and syncs the port" do
+    test "put_properties_raw keeps the content, appends RCON keys and syncs the port" do
       sc = scope()
       dir = Path.join(System.tmp_dir!(), "raw-#{System.unique_integer([:positive])}")
       File.mkdir_p!(dir)
@@ -419,7 +426,9 @@ defmodule Allay.ServersTest do
       assert {:ok, %{needs_restart: false, port_conflict: false}} =
                Servers.put_properties_raw(sc, srv.id, content)
 
-      assert File.read!(Path.join(dir, "server.properties")) == content
+      assert File.read!(Path.join(dir, "server.properties")) ==
+               content <>
+                 "enable-rcon=true\nrcon.port=35566\nrcon.password=#{srv.rcon_password}\n"
 
       reloaded = Repo.get!(Allay.Servers.Server, srv.id)
       assert reloaded.port == 25_566
