@@ -10,11 +10,7 @@ defmodule Allay.Servers.RestartWorker do
   system scope. A failed start returns an error but, with no retries, simply
   stops there (legacy logged and moved on).
 
-  The stop is asynchronous (RCON `stop`, then SIGTERM/SIGKILL); the runtime
-  stays `:stopping` until the OS process exits. Starting immediately would hit
-  Runtime's live-state guard (`:stopping` is live) and return
-  `{:error, :already_running}`. So we poll for `:stopped`/`:crashed` before
-  starting, bounded by a deadline.
+  The stop/wait/start sequence lives in `Allay.Servers.restart_server/3`.
   """
 
   use Oban.Worker, queue: :restarts, unique: [period: 55, keys: [:server_id]], max_attempts: 1
@@ -25,10 +21,6 @@ defmodule Allay.Servers.RestartWorker do
   alias Allay.Runtime
   alias Allay.Servers
   alias Allay.Servers.OperationLock
-
-  @default_deadline_ms 45_000
-  @poll_interval_ms 100
-  @terminal_states [:stopped, :crashed]
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"server_id" => server_id}}) do
@@ -52,11 +44,10 @@ defmodule Allay.Servers.RestartWorker do
   end
 
   defp restart(scope, server_id) do
-    with {:ok, _} <- Servers.stop_server_process(scope, server_id),
-         :ok <- await_stopped(server_id),
-         {:ok, _} <- Servers.start_server(scope, server_id, start_opts()) do
-      :ok
-    else
+    case Servers.restart_server(scope, server_id, start_opts()) do
+      {:ok, _status} ->
+        :ok
+
       {:error, :stop_timeout} ->
         Logger.error(
           "RestartWorker: server #{server_id} did not stop within the deadline; not restarting"
@@ -67,28 +58,6 @@ defmodule Allay.Servers.RestartWorker do
       {:error, reason} ->
         {:error, inspect(reason)}
     end
-  end
-
-  defp await_stopped(server_id) do
-    deadline = System.monotonic_time(:millisecond) + deadline_ms()
-    poll_until_stopped(server_id, deadline)
-  end
-
-  defp poll_until_stopped(server_id, deadline) do
-    if Runtime.status(server_id).state in @terminal_states do
-      :ok
-    else
-      if System.monotonic_time(:millisecond) >= deadline do
-        {:error, :stop_timeout}
-      else
-        Process.sleep(@poll_interval_ms)
-        poll_until_stopped(server_id, deadline)
-      end
-    end
-  end
-
-  defp deadline_ms do
-    Application.get_env(:allay, :restart_deadline_ms, @default_deadline_ms)
   end
 
   # Same seam the lifecycle controller uses: `[]` in production, test overrides

@@ -77,6 +77,15 @@ defmodule AllayWeb.FallbackController do
     error(conn, :conflict, "Server is not running", "SERVER_NOT_RUNNING")
   end
 
+  def call(conn, {:error, :stop_timeout}) do
+    error(
+      conn,
+      :gateway_timeout,
+      "Server did not stop within the deadline; it was not started again",
+      "SERVER_STOP_TIMEOUT"
+    )
+  end
+
   def call(conn, {:error, {:operation_in_progress, operation}}) do
     conn
     |> put_status(:conflict)

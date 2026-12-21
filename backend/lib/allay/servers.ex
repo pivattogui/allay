@@ -26,6 +26,9 @@ defmodule Allay.Servers do
   @active_states [:running, :starting]
   @migratable_types ["vanilla", "paper"]
   @unstoppable_states [:stopped, :stopping]
+  @terminal_states [:stopped, :crashed]
+  @default_restart_deadline_ms 45_000
+  @restart_poll_interval_ms 100
   @rcon_port_offset 10_000
 
   @doc """
@@ -435,6 +438,47 @@ defmodule Allay.Servers do
         {:ok, Runtime.status(id)}
       end
     end
+  end
+
+  @doc """
+  Stops the server, waits for its process to exit, and starts it again under a
+  single lifecycle lock, so no other operation can slip in between.
+
+  The stop is asynchronous (RCON `stop`, then SIGTERM/SIGKILL) and the runtime
+  stays `:stopping` until the OS process exits; starting before that would hit
+  the runtime's live-state guard. The wait is bounded by `:restart_deadline_ms`
+  (app env, default 45 s). `opts` is forwarded to `start_server/3`.
+
+  Returns `{:ok, status_map}`, `{:error, :not_running}` when there is nothing
+  to restart, `{:error, :stop_timeout}`, or a start error.
+  """
+  def restart_server(%Scope{} = scope, id, opts \\ []) do
+    OperationLock.run(id, :lifecycle, fn -> restart_server_locked(scope, id, opts) end)
+  end
+
+  defp restart_server_locked(scope, id, opts) do
+    with {:ok, _status} <- stop_server_process_locked(scope, id),
+         :ok <- await_stopped(id, System.monotonic_time(:millisecond) + restart_deadline_ms()) do
+      start_server_locked(scope, id, opts)
+    end
+  end
+
+  defp await_stopped(id, deadline) do
+    cond do
+      Runtime.status(id).state in @terminal_states ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        {:error, :stop_timeout}
+
+      true ->
+        Process.sleep(@restart_poll_interval_ms)
+        await_stopped(id, deadline)
+    end
+  end
+
+  defp restart_deadline_ms do
+    Application.get_env(:allay, :restart_deadline_ms, @default_restart_deadline_ms)
   end
 
   @doc """
