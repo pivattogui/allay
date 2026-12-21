@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -19,6 +20,7 @@ import { useJavaVersions, useRefreshJavaVersions } from '@/hooks/useJavaVersions
 import { useMinecraftVersions } from '@/hooks/useMinecraftVersions'
 import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfig'
 import { useVersionMigration } from '@/hooks/useVersionMigration'
+import { isDowngrade } from '@/lib/minecraftVersion'
 
 interface VersionSectionProps {
   serverId: string
@@ -31,6 +33,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
   const [selectedVersion, setSelectedVersion] = useState(config.version)
   const [selectedJava, setSelectedJava] = useState(config.javaPath || '')
   const [showMigrationDialog, setShowMigrationDialog] = useState(false)
+  const [isDowngradeAcknowledged, setIsDowngradeAcknowledged] = useState(false)
   const { toast } = useToast()
 
   const { data: javaVersions = [], isLoading: loadingJava } = useJavaVersions()
@@ -41,20 +44,26 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
 
   const hasVersionChange = selectedType !== config.type || selectedVersion !== config.version
   const hasJavaChange = selectedJava !== (config.javaPath || '')
+  const isDowngradeSelected = isDowngrade(config.version, selectedVersion)
 
   const handleMigrate = async () => {
     try {
       const result = await migrate.mutateAsync({
         type: selectedType,
         version: selectedVersion,
+        confirmDowngrade: isDowngradeSelected && isDowngradeAcknowledged,
       })
       toast({
         title: 'Migration successful',
         description: `Backup created: ${result.backupId}`,
       })
       setShowMigrationDialog(false)
-    } catch {
-      toast({ title: 'Migration failed', variant: 'destructive' })
+    } catch (error) {
+      toast({
+        title: 'Migration failed',
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      })
     }
   }
 
@@ -204,7 +213,13 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
       </div>
 
       {/* Migration Dialog */}
-      <Dialog open={showMigrationDialog} onOpenChange={setShowMigrationDialog}>
+      <Dialog
+        open={showMigrationDialog}
+        onOpenChange={(open) => {
+          setShowMigrationDialog(open)
+          if (!open) setIsDowngradeAcknowledged(false)
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm Version Migration</DialogTitle>
@@ -221,6 +236,29 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
                 goes wrong.
               </AlertDescription>
             </Alert>
+
+            {isDowngradeSelected && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>
+                  {selectedVersion} is older than {config.version}. Opening a world in an older version can corrupt it
+                  permanently. Restore the automatic backup if the server fails to load the world.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {isDowngradeSelected && (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="acknowledge-downgrade"
+                  checked={isDowngradeAcknowledged}
+                  onCheckedChange={(checked) => setIsDowngradeAcknowledged(checked === true)}
+                />
+                <Label htmlFor="acknowledge-downgrade" className="text-sm">
+                  I understand the world may be corrupted
+                </Label>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
@@ -242,7 +280,10 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
             <Button variant="outline" onClick={() => setShowMigrationDialog(false)}>
               Cancel
             </Button>
-            <Button onClick={handleMigrate} disabled={migrate.isPending}>
+            <Button
+              onClick={handleMigrate}
+              disabled={migrate.isPending || (isDowngradeSelected && !isDowngradeAcknowledged)}
+            >
               {migrate.isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />

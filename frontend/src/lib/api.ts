@@ -373,6 +373,42 @@ export async function updateProperties(serverId: string, properties: Record<stri
   if (!res.ok) throw new Error('Failed to update properties')
 }
 
+// Raw server.properties text (comments preserved). `null` when the file does
+// not exist yet: Minecraft creates it on the first start.
+export async function fetchRawProperties(serverId: string): Promise<string | null> {
+  const res = await fetch(`/api/servers/${serverId}/properties/raw`, {
+    headers: getAuthHeaders(),
+  })
+  if (res.status === 404) {
+    const data = await res.json().catch(() => ({}))
+    if (data.code === 'PROPERTIES_NOT_FOUND') return null
+  }
+  if (!res.ok) throw new Error('Failed to fetch server.properties')
+  const data = await res.json()
+  return data.content
+}
+
+export interface PropertiesWriteResult {
+  needsRestart: boolean
+  portConflict: boolean
+}
+
+export async function updateRawProperties(serverId: string, content: string): Promise<PropertiesWriteResult> {
+  const res = await fetch(`/api/servers/${serverId}/properties/raw`, {
+    method: 'PUT',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ content }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || 'Failed to save server.properties')
+  }
+  return res.json()
+}
+
 // API wrapper with axios-like interface for new hooks
 export const api = {
   async get<T = unknown>(url: string): Promise<{ data: T }> {
