@@ -15,13 +15,11 @@ if [ "$1" = "-version" ]; then
   exit 0
 fi
 
-mkdir -p logs
+# Install the TERM handling before running any external command. A shell
+# killed by an untrapped TERM leaves its foreground child (mkdir) running, and
+# that orphan can recreate logs/ while a test is already deleting the server
+# directory. With the trap set, the shell finishes the child before exiting.
 case "$FAKE_BEHAVIOR" in
-  early-crash)
-    echo "Error occurred during initialization of VM"
-    echo "Could not reserve enough space for object heap"
-    exit 1
-    ;;
   ignore-term)
     trap '' TERM
     ;;
@@ -29,6 +27,14 @@ case "$FAKE_BEHAVIOR" in
     trap 'exit 0' TERM
     ;;
 esac
+
+mkdir -p logs
+
+if [ "$FAKE_BEHAVIOR" = "early-crash" ]; then
+  echo "Error occurred during initialization of VM"
+  echo "Could not reserve enough space for object heap"
+  exit 1
+fi
 
 echo "[12:00:00 INFO]: Starting minecraft server" >> logs/latest.log
 echo "[12:00:01 INFO]: Done (1.0s)! For help, type \"help\"" >> logs/latest.log
