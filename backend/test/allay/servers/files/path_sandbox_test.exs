@@ -62,6 +62,35 @@ defmodule Allay.Servers.Files.PathSandboxTest do
       assert rel == "world/level.dat"
     end
 
+    test "rejects paths through a symlink that leaves the server dir", %{dir: dir} do
+      outside = Path.join(System.tmp_dir!(), "outside_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(outside)
+      File.write!(Path.join(outside, "secret.txt"), "x")
+      on_exit(fn -> File.rm_rf(outside) end)
+      File.ln_s!(outside, Path.join(dir, "escape"))
+
+      assert {:error, :invalid_path} = PathSandbox.resolve(dir, "escape/secret.txt")
+      assert {:error, :invalid_path} = PathSandbox.resolve(dir, "escape")
+      assert {:error, :invalid_path} = PathSandbox.resolve(dir, "escape/new-file.txt")
+    end
+
+    test "allows symlinks that stay inside the server dir", %{dir: dir} do
+      File.mkdir_p!(Path.join(dir, "world"))
+      File.ln_s!("world", Path.join(dir, "world-link"))
+
+      assert {:ok, _full, "world-link/level.dat"} =
+               PathSandbox.resolve(dir, "world-link/level.dat")
+    end
+
+    test "a server dir reached through a symlinked parent still resolves", %{dir: dir} do
+      alias_dir = dir <> "_alias"
+      File.ln_s!(dir, alias_dir)
+      on_exit(fn -> File.rm(alias_dir) end)
+
+      assert {:ok, _full, "server.properties"} =
+               PathSandbox.resolve(alias_dir, "server.properties")
+    end
+
     test "empty relative resolves to the server dir itself", %{dir: dir} do
       assert {:ok, full, ""} = PathSandbox.resolve(dir, "")
       assert full == dir
