@@ -90,6 +90,25 @@ export async function stopServer(id: string): Promise<void> {
   if (!res.ok) throw new Error('Failed to stop server')
 }
 
+export async function restartServer(id: string): Promise<void> {
+  const res = await fetch(`/api/servers/${id}/restart`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || 'Failed to restart server')
+  }
+}
+
+export async function killServer(id: string): Promise<void> {
+  const res = await fetch(`/api/servers/${id}/kill`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) throw new Error('Failed to kill server')
+}
+
 export async function deleteServer(id: string): Promise<void> {
   const res = await fetch(`/api/servers/${id}`, {
     method: 'DELETE',
