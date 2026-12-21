@@ -63,4 +63,30 @@ defmodule Allay.Minecraft.PropertiesTest do
       assert Properties.put_key("motd=old\n", "motd", "x\\0y") == "motd=x\\0y\n"
     end
   end
+
+  describe "put_rcon/3" do
+    test "overrides user edits that would break RCON, keeping other lines" do
+      raw = "#header\nenable-rcon=false\nrcon.port=1\nmotd=hi\n"
+
+      assert Properties.put_rcon(raw, 35_565, "secret") ==
+               "#header\nenable-rcon=true\nrcon.port=35565\nmotd=hi\nrcon.password=secret\n"
+    end
+
+    test "seeds an empty file" do
+      assert Properties.put_rcon("", 35_565, "secret") ==
+               "enable-rcon=true\nrcon.port=35565\nrcon.password=secret\n"
+    end
+  end
+
+  describe "drop_keys/2" do
+    test "removes the given keys' lines and keeps comments and other keys" do
+      raw = "#header\nenable-rcon=true\nmotd=hi\nrcon.password=secret"
+
+      assert Properties.drop_keys(raw, Properties.rcon_keys()) == "#header\nmotd=hi\n"
+    end
+
+    test "does not touch keys that merely share a prefix" do
+      assert Properties.drop_keys("rcon.port.extra=1\n", ["rcon.port"]) == "rcon.port.extra=1\n"
+    end
+  end
 end

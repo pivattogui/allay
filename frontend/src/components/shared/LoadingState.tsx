@@ -59,6 +59,7 @@ export function LoadingState({ type = 'cards', count = 3 }: LoadingStateProps) {
         {/* Stats skeleton */}
         <div className="grid gap-4 md:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
             <Card key={i}>
               <CardContent className="p-4">
                 <div className="flex items-center gap-3">
@@ -78,6 +79,7 @@ export function LoadingState({ type = 'cards', count = 3 }: LoadingStateProps) {
           <Skeleton className="h-6 w-20 mb-4" />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: count }).map((_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
               <ServerCardSkeleton key={i} />
             ))}
           </div>
@@ -90,6 +92,7 @@ export function LoadingState({ type = 'cards', count = 3 }: LoadingStateProps) {
     return (
       <div className="space-y-2">
         {Array.from({ length: count }).map((_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
           <Skeleton key={i} className="h-12 rounded-md" />
         ))}
       </div>
@@ -99,6 +102,7 @@ export function LoadingState({ type = 'cards', count = 3 }: LoadingStateProps) {
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }).map((_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
         <ServerCardSkeleton key={i} />
       ))}
     </div>

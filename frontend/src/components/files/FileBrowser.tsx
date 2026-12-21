@@ -327,6 +327,7 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
           {loading ? (
             <div className="p-4 space-y-2">
               {[...Array(8)].map((_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
                 <Skeleton key={i} className="h-10 w-full" />
               ))}
             </div>

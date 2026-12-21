@@ -26,6 +26,7 @@ defmodule Allay.Runtime.ServerRuntime do
 
   use GenServer
 
+  alias Allay.Minecraft.Properties
   alias Allay.Runtime.{Event, InstanceSupervisor, Spec}
 
   @stdout_tail_limit 50
@@ -141,17 +142,18 @@ defmodule Allay.Runtime.ServerRuntime do
   def handle_info(:rcon_probe, state), do: {:noreply, state}
 
   def handle_info(:startup_timeout, %{machine_state: :starting} = state) do
-    signal(state.os_pid, "-KILL")
-
-    state =
-      state
-      |> Map.put(:intent, :startup_timeout)
-      |> Map.put(:last_error, "Server did not pass startup handshake within timeout (startup)")
-
-    {:noreply, state}
+    {:noreply,
+     abort_startup(state, "Server produced no output for too long during startup (startup)")}
   end
 
   def handle_info(:startup_timeout, state), do: {:noreply, state}
+
+  def handle_info(:startup_deadline, %{machine_state: :starting} = state) do
+    {:noreply,
+     abort_startup(state, "Server did not pass startup handshake within the deadline (startup)")}
+  end
+
+  def handle_info(:startup_deadline, state), do: {:noreply, state}
 
   def handle_info(:stop_escalate_term, state) do
     signal(state.os_pid, "-TERM")
@@ -176,7 +178,7 @@ defmodule Allay.Runtime.ServerRuntime do
 
   def handle_info({port, {:data, {:eol, line}}}, %{port: port} = state) do
     tail = Enum.take([line | state.stdout_tail], @stdout_tail_limit)
-    {:noreply, %{state | stdout_tail: tail}}
+    {:noreply, state |> Map.put(:stdout_tail, tail) |> extend_startup_timeout()}
   end
 
   def handle_info({port, {:data, _}}, %{port: port} = state) do
@@ -323,6 +325,7 @@ defmodule Allay.Runtime.ServerRuntime do
       state
       |> cancel_timer(:rcon_probe)
       |> cancel_timer(:startup_timeout)
+      |> cancel_timer(:startup_deadline)
       |> Map.put(:started_at, System.monotonic_time(:second))
       |> Map.put(:last_error, nil)
       |> reset_restart_window_if_elapsed()
@@ -368,6 +371,11 @@ defmodule Allay.Runtime.ServerRuntime do
           try do
             fun.(sup_pid)
           catch
+            # The instance was torn down (stop/remove) while the sampler was
+            # being managed; there is nothing left to sample.
+            :exit, {:shutdown, _} ->
+              :ok
+
             kind, reason ->
               require Logger
               Logger.warning("sampler management failed: #{inspect({kind, reason})}")
@@ -428,6 +436,7 @@ defmodule Allay.Runtime.ServerRuntime do
     |> Map.merge(%{port: port, os_pid: os_pid, intent: :none, stdout_tail: []})
     |> schedule_timer(:rcon_probe, spec.rcon_probe_ms)
     |> schedule_timer(:startup_timeout, spec.startup_timeout_ms)
+    |> schedule_timer(:startup_deadline, spec.startup_deadline_ms)
     |> transition(:starting)
   end
 
@@ -445,16 +454,50 @@ defmodule Allay.Runtime.ServerRuntime do
 
       true ->
         clear_session_locks(spec.directory)
-        :ok
+        enforce_rcon_properties(spec)
     end
   end
 
+  # Readiness is an RCON handshake, so a server.properties edited to disable
+  # RCON or change its port/password would time out every start. Runs before
+  # each launch, including auto-restart respawns, whatever edited the file.
+  defp enforce_rcon_properties(spec) do
+    path = Path.join(spec.directory, "server.properties")
+
+    with {:ok, raw} <- read_properties(path) do
+      updated = Properties.put_rcon(raw, spec.rcon_port, spec.rcon_password)
+      if updated == raw, do: :ok, else: File.write(path, updated)
+    end
+  end
+
+  # Minecraft creates server.properties on first boot and keeps keys that
+  # already exist, so seeding a file with only the RCON keys is safe.
+  defp read_properties(path) do
+    case File.read(path) do
+      {:error, :enoent} -> {:ok, ""}
+      result -> result
+    end
+  end
+
+  # Bukkit-family servers keep the nether and end as sibling folders named
+  # after `level-name`; vanilla keeps them inside the main world folder.
   defp clear_session_locks(directory) do
-    for world <- ["world", "world_nether", "world_the_end"] do
+    level = level_name(directory)
+
+    for world <- [level, level <> "_nether", level <> "_the_end"] do
       File.rm(Path.join([directory, world, "session.lock"]))
     end
 
     :ok
+  end
+
+  defp level_name(directory) do
+    with {:ok, raw} <- File.read(Path.join(directory, "server.properties")),
+         name when is_binary(name) and name != "" <- Properties.parse(raw)["level-name"] do
+      name
+    else
+      _ -> "world"
+    end
   end
 
   defp rcon_stop(state) do
@@ -513,6 +556,23 @@ defmodule Allay.Runtime.ServerRuntime do
 
   defp uptime(_state), do: nil
 
+  defp abort_startup(state, message) do
+    signal(state.os_pid, "-KILL")
+
+    state
+    |> Map.put(:intent, :startup_timeout)
+    |> Map.put(:last_error, message)
+  end
+
+  # First world generation on slow hosts or large modpacks can take far longer
+  # than any fixed timeout, but it keeps printing progress. The startup timeout
+  # therefore measures silence; `startup_deadline_ms` is the absolute cap.
+  defp extend_startup_timeout(%{machine_state: :starting} = state) do
+    schedule_timer(state, :startup_timeout, state.spec.startup_timeout_ms)
+  end
+
+  defp extend_startup_timeout(state), do: state
+
   defp schedule_timer(state, key, delay_ms) do
     state = cancel_timer(state, key)
     ref = Process.send_after(self(), key, delay_ms)
@@ -534,6 +594,7 @@ defmodule Allay.Runtime.ServerRuntime do
     state
     |> cancel_timer(:rcon_probe)
     |> cancel_timer(:startup_timeout)
+    |> cancel_timer(:startup_deadline)
     |> cancel_timer(:stop_escalate_term)
     |> cancel_timer(:stop_escalate_kill)
   end

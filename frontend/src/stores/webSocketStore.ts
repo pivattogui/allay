@@ -49,6 +49,7 @@ interface WebSocketState {
   // Actions
   subscribe: (serverId: string, channels: Channel[]) => void
   unsubscribe: () => void
+  reset: () => void
   setCallbacks: (callbacks: {
     onLog?: (log: LogEntry) => void
     onMetrics?: (metrics: ServerMetrics) => void
@@ -56,13 +57,13 @@ interface WebSocketState {
   }) => void
 }
 
-// Builds (once) the shared phoenix Socket. The token is read at build time;
-// a re-login mid-session would need a reconnect, which is acceptable because
-// login navigates/reloads the app.
+// Builds (once) the shared phoenix Socket. The token is read at build time,
+// so the socket is torn down whenever the token changes (see bottom).
 function ensureSocket(get: () => WebSocketState, set: (partial: Partial<WebSocketState>) => void): Socket {
   const existing = get().socket
   if (existing) return existing
 
+  watchTokenChanges()
   const token = useAuthStore.getState().token
   const socket = new Socket(backendSocketUrl(), { params: { token } })
   socket.onOpen(() => set({ isConnected: true }))
@@ -72,6 +73,20 @@ function ensureSocket(get: () => WebSocketState, set: (partial: Partial<WebSocke
 
   set({ socket })
   return socket
+}
+
+// Login, logout and session expiry all change the token; a socket opened with
+// the old one would keep failing to join (or keep a revoked session alive).
+// Subscribed lazily: the auth store and this module import each other through
+// the API layer, so a module-level subscription would run before it exists.
+let isWatchingToken = false
+
+function watchTokenChanges(): void {
+  if (isWatchingToken) return
+  isWatchingToken = true
+  useAuthStore.subscribe((state, previous) => {
+    if (state.token !== previous.token) useWebSocketStore.getState().reset()
+  })
 }
 
 export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
@@ -140,5 +155,11 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
       channel.leave()
     }
     set({ channel: null, currentSubscription: null })
+  },
+
+  reset: () => {
+    get().unsubscribe()
+    get().socket?.disconnect()
+    set({ socket: null, isConnected: false })
   },
 }))

@@ -36,6 +36,11 @@ config :phoenix, :filter_parameters, ["password", "token"]
 
 config :allay, :minecraft_req_options, []
 
+# IANA data compiled into the release (no runtime downloads). Used to evaluate
+# scheduled restarts in ALLAY_TIMEZONE.
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+config :allay, :schedule_timezone, "Etc/UTC"
+
 config :allay, :data_dir, "data"
 
 config :allay, :mc_port_range, 25_565..25_575

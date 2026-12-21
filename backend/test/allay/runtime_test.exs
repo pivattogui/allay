@@ -223,6 +223,18 @@ defmodule Allay.RuntimeTest do
       assert Runtime.player_count("does-not-exist") == 0
     end
 
+    test "the sampler starts after running with max-players from server.properties", ctx do
+      File.write!(Path.join(ctx.dir, "server.properties"), "max-players=64\n")
+      start_running!(ctx)
+
+      assert eventually(fn ->
+               case Registry.lookup(Allay.Runtime.Registry, {:metrics, ctx.server_id}) do
+                 [{pid, _}] -> :sys.get_state(pid).player_max == 64
+                 [] -> false
+               end
+             end)
+    end
+
     test "returns 0 when running with no joins yet", ctx do
       start_running!(ctx)
 

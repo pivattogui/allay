@@ -21,6 +21,7 @@ defmodule Allay.Runtime.InstanceSupervisor do
 
   use Supervisor
 
+  alias Allay.Minecraft.Properties
   alias Allay.Runtime
   alias Allay.Runtime.{LogWatcher, MetricsSampler, ServerRuntime, Spec}
 
@@ -61,6 +62,7 @@ defmodule Allay.Runtime.InstanceSupervisor do
          server_id: spec.server_id,
          os_pid: os_pid,
          ram_max_mb: spec.ram_max_mb,
+         player_max: configured_player_max(spec.directory),
          interval_ms: spec.metrics_interval_ms,
          name: Runtime.metrics_via(spec.server_id)},
         id: MetricsSampler,
@@ -71,6 +73,17 @@ defmodule Allay.Runtime.InstanceSupervisor do
       {:ok, pid} -> {:ok, pid}
       {:error, {:already_started, pid}} -> {:ok, pid}
       {:error, :already_present} -> :ok
+    end
+  end
+
+  # Minecraft never logs max-players, so without this the count would show
+  # the default until someone runs `list`.
+  defp configured_player_max(directory) do
+    with {:ok, raw} <- File.read(Path.join(directory, "server.properties")),
+         {max, ""} <- raw |> Properties.parse() |> Map.get("max-players", "") |> Integer.parse() do
+      max
+    else
+      _ -> nil
     end
   end
 

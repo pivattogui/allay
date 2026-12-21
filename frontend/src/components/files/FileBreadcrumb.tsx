@@ -25,7 +25,7 @@ export function FileBreadcrumb({ path, onNavigate }: FileBreadcrumbProps) {
       </Button>
 
       {segments.map((segment, index) => (
-        <div key={index} className="flex items-center min-w-0">
+        <div key={segments.slice(0, index + 1).join('/')} className="flex items-center min-w-0">
           <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
           <Button variant="ghost" size="sm" className="h-7 px-2 min-w-0" onClick={() => handleNavigate(index)}>
             <span className="truncate max-w-[150px]">{segment}</span>

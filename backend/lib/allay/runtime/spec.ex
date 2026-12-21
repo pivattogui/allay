@@ -22,7 +22,9 @@ defmodule Allay.Runtime.Spec do
                 jvm_args: "",
                 rcon_host: "127.0.0.1",
                 auto_restart: %{enabled?: false, limit: 3, window_ms: 600_000},
+                # Silence allowed while starting; reset by every stdout line.
                 startup_timeout_ms: 120_000,
+                startup_deadline_ms: 1_800_000,
                 stop_timeout_ms: 30_000,
                 term_timeout_ms: 5_000,
                 respawn_delay_ms: 2_000,

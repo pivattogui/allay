@@ -27,6 +27,7 @@ defmodule AllayWeb.Router do
     pipe_through [:api, :authenticated]
 
     get "/me", AuthController, :me
+    delete "/session", AuthController, :logout
   end
 
   scope "/api/servers", AllayWeb do
@@ -49,6 +50,7 @@ defmodule AllayWeb.Router do
     post "/:id/start", ServerLifecycleController, :start
     post "/:id/stop", ServerLifecycleController, :stop
     post "/:id/kill", ServerLifecycleController, :kill
+    post "/:id/restart", ServerLifecycleController, :restart
     post "/:id/command", ServerLifecycleController, :command
     get "/:id/logs", ServerLifecycleController, :logs
     get "/:id/status", ServerLifecycleController, :status

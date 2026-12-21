@@ -12,7 +12,15 @@ defmodule Allay.Runtime do
   never deleted its map entries; this preserves that behavior.
   """
 
-  alias Allay.Runtime.{Event, InstanceSupervisor, LogWatcher, MetricsSampler, ServerRuntime, Spec}
+  alias Allay.Runtime.{
+    Event,
+    InstanceSupervisor,
+    LogWatcher,
+    MetricsSampler,
+    PlayerActivity,
+    ServerRuntime,
+    Spec
+  }
 
   @registry Allay.Runtime.Registry
   @server_supervisor Allay.Runtime.ServerSupervisor
@@ -113,9 +121,30 @@ defmodule Allay.Runtime do
     end
   end
 
+  @doc """
+  Players online now plus the last moment a player was seen online (survives
+  stop/start, not a panel restart). Used by the scheduled-backup rule.
+  """
+  @spec player_activity(String.t()) :: %{
+          online: non_neg_integer(),
+          last_seen_at: DateTime.t() | nil
+        }
+  def player_activity(id) do
+    %{online: player_count(id), last_seen_at: PlayerActivity.last_seen_at(id)}
+  end
+
+  @doc "Drops the player-activity record of a deleted server."
+  @spec forget_player_activity(String.t()) :: :ok
+  def forget_player_activity(id), do: PlayerActivity.forget(id)
+
   @spec subscribe(String.t()) :: :ok | {:error, term()}
   def subscribe(id) do
     Phoenix.PubSub.subscribe(Allay.PubSub, Event.topic(id))
+  end
+
+  @spec unsubscribe(String.t()) :: :ok
+  def unsubscribe(id) do
+    Phoenix.PubSub.unsubscribe(Allay.PubSub, Event.topic(id))
   end
 
   # --- Internals -----------------------------------------------------------

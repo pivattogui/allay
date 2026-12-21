@@ -7,9 +7,10 @@ defmodule Allay.Servers.RestartTick do
   servers stop matching.
 
   Unparseable schedules are tolerated (the changeset now rejects new garbage,
-  but old rows may carry it) — they are skipped and logged once at debug. The
-  current minute comes from `args["now"]` when present (test time seam),
-  otherwise `NaiveDateTime.utc_now/0` truncated to the minute.
+  but old rows may carry it) — they are skipped and logged once at debug.
+  Expressions are matched against the wall clock in `ALLAY_TIMEZONE` (see
+  `Allay.Servers.ScheduleTimezone`). The current instant comes from
+  `args["now"]` when present (test time seam), otherwise `DateTime.utc_now/0`.
   """
 
   use Oban.Worker, queue: :restarts
@@ -20,6 +21,7 @@ defmodule Allay.Servers.RestartTick do
 
   alias Allay.Repo
   alias Allay.Servers.RestartWorker
+  alias Allay.Servers.ScheduleTimezone
   alias Allay.Servers.Server
   alias Crontab.CronExpression.Parser
   alias Crontab.DateChecker
@@ -54,16 +56,8 @@ defmodule Allay.Servers.RestartTick do
 
   defp parse_now(%{"now" => iso}) when is_binary(iso) do
     {:ok, dt, _} = DateTime.from_iso8601(iso)
-
-    dt
-    |> DateTime.to_naive()
-    |> NaiveDateTime.truncate(:second)
-    |> Map.put(:second, 0)
+    ScheduleTimezone.local_minute(dt)
   end
 
-  defp parse_now(_) do
-    NaiveDateTime.utc_now()
-    |> NaiveDateTime.truncate(:second)
-    |> Map.put(:second, 0)
-  end
+  defp parse_now(_), do: ScheduleTimezone.local_minute(DateTime.utc_now())
 end
