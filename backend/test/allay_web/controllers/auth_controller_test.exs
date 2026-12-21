@@ -123,4 +123,52 @@ defmodule AllayWeb.AuthControllerTest do
       assert json_response(delete(conn, ~p"/api/auth/session"), 401)
     end
   end
+
+  describe "brute-force throttling" do
+    setup do
+      previous = Application.get_env(:allay, Allay.Accounts.LoginThrottle)
+
+      Application.put_env(:allay, Allay.Accounts.LoginThrottle,
+        max_failures: 3,
+        window_ms: 60_000
+      )
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:allay, Allay.Accounts.LoginThrottle, previous),
+          else: Application.delete_env(:allay, Allay.Accounts.LoginThrottle)
+      end)
+
+      ip = {10, 9, rem(System.unique_integer([:positive]), 250), 1}
+      %{user: user_fixture(), ip: ip}
+    end
+
+    defp login(conn, ip, username, password) do
+      %{conn | remote_ip: ip}
+      |> post(~p"/api/auth/login", %{"username" => username, "password" => password})
+    end
+
+    test "returns 429 with Retry-After after repeated failures", %{conn: conn, ip: ip, user: user} do
+      for _ <- 1..3, do: assert(json_response(login(conn, ip, user.username, "wrong"), 401))
+
+      blocked = login(conn, ip, user.username, valid_password())
+      assert %{"code" => "TOO_MANY_ATTEMPTS"} = json_response(blocked, 429)
+      assert [retry_after] = get_resp_header(blocked, "retry-after")
+      assert String.to_integer(retry_after) > 0
+    end
+
+    test "a successful login clears earlier failures", %{conn: conn, ip: ip, user: user} do
+      for _ <- 1..2, do: login(conn, ip, user.username, "wrong")
+      assert json_response(login(conn, ip, user.username, valid_password()), 200)
+
+      for _ <- 1..2, do: login(conn, ip, user.username, "wrong")
+      assert json_response(login(conn, ip, user.username, "wrong"), 401)
+    end
+
+    test "throttles per client address", %{conn: conn, ip: ip, user: user} do
+      for _ <- 1..3, do: login(conn, ip, user.username, "wrong")
+
+      assert json_response(login(conn, {10, 8, 0, 1}, user.username, valid_password()), 200)
+    end
+  end
 end

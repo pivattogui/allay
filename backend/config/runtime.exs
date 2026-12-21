@@ -36,6 +36,10 @@ if config_env() != :test do
     config :allay, :mc_port_range, mc_port_min..mc_port_max
   end
 
+  # Only for a backend reachable solely through the bundled Nginx (Compose):
+  # trusts X-Real-IP as the client address for login throttling.
+  config :allay, :trust_proxy_headers, env!("ALLAY_TRUST_PROXY_HEADERS", :boolean, false)
+
   # IANA zone name (e.g. America/Sao_Paulo) for scheduled restart cron
   # expressions. Validated at boot by Allay.Schedule.
   if timezone = env!("ALLAY_TIMEZONE", :string, nil) do

@@ -17,6 +17,16 @@ defmodule AllayWeb.FallbackController do
     })
   end
 
+  def call(conn, {:error, {:throttled, retry_after_seconds}}) do
+    conn
+    |> put_resp_header("retry-after", Integer.to_string(retry_after_seconds))
+    |> error(
+      :too_many_requests,
+      "Too many failed attempts; try again in #{retry_after_seconds} seconds",
+      "TOO_MANY_ATTEMPTS"
+    )
+  end
+
   def call(conn, {:error, :invalid_credentials}) do
     conn
     |> put_status(:unauthorized)

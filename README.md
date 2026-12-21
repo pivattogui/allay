@@ -230,6 +230,7 @@ Backend variables belong in `backend/.env` for native development or in the back
 | `POOL_SIZE` | Optional | `10` | Ecto connection pool size |
 | `JAVA_SCAN_DIRS` | Optional | Platform defaults | Colon-separated JDK installation roots |
 | `ALLAY_TIMEZONE` | Optional | `Etc/UTC` | IANA time zone used to evaluate scheduled restart cron expressions |
+| `ALLAY_TRUST_PROXY_HEADERS` | Optional | `false` | Use `X-Real-IP` as the client address for login throttling; enable only when the backend is reachable solely through a trusted proxy |
 
 Frontend configuration belongs in `frontend/.env` or the build environment:
 

@@ -53,6 +53,9 @@ services:
       MC_PORT_MAX: ${MC_PORT_MAX:-25575}
       POOL_SIZE: ${POOL_SIZE:-10}
       ALLAY_TIMEZONE: ${ALLAY_TIMEZONE:-Etc/UTC}
+      # The backend port is not published; every request comes through the
+      # frontend Nginx, which sets X-Real-IP.
+      ALLAY_TRUST_PROXY_HEADERS: "true"
     ports:
       - "${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}:${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}"
     volumes:
