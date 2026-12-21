@@ -56,6 +56,22 @@ export function useUpdateServerConfig(serverId: string) {
   })
 }
 
+// Port lives on the server resource (PATCH /servers/:id), not on /config; the
+// backend also rewrites server-port and rcon.port in server.properties.
+export function useUpdateServerPort(serverId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (port: number) => {
+      await api.patch(`/servers/${serverId}`, { port })
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['serverConfig', serverId] })
+      queryClient.invalidateQueries({ queryKey: ['servers'] })
+    },
+  })
+}
+
 export function useUploadServerIcon(serverId: string) {
   const queryClient = useQueryClient()
 

@@ -1,10 +1,8 @@
-import { useAuthStore } from '../stores'
 import type { Backup, Server } from '../types/server'
-import { backendUrl, backendFetch as fetch } from './backend'
+import { backendUrl, currentAuthToken, backendFetch as fetch } from './backend'
 
 export function getAuthHeaders(): HeadersInit {
-  // Use store's token as single source of truth
-  const token = useAuthStore.getState().token
+  const token = currentAuthToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
@@ -49,6 +47,14 @@ export async function setupAdmin(username: string, password: string): Promise<{ 
   return res.json()
 }
 
+// Revokes the token server-side. Best effort: the client forgets it anyway.
+export async function revokeSession(token: string): Promise<void> {
+  await fetch('/api/auth/session', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+}
+
 // Servers
 export async function fetchServers(): Promise<Server[]> {
   const res = await fetch('/api/servers', {
@@ -82,6 +88,25 @@ export async function stopServer(id: string): Promise<void> {
     headers: getAuthHeaders(),
   })
   if (!res.ok) throw new Error('Failed to stop server')
+}
+
+export async function restartServer(id: string): Promise<void> {
+  const res = await fetch(`/api/servers/${id}/restart`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || 'Failed to restart server')
+  }
+}
+
+export async function killServer(id: string): Promise<void> {
+  const res = await fetch(`/api/servers/${id}/kill`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) throw new Error('Failed to kill server')
 }
 
 export async function deleteServer(id: string): Promise<void> {
@@ -137,27 +162,11 @@ export interface ServerType {
   description: string
 }
 
-export async function fetchServerTypes(): Promise<ServerType[]> {
-  const res = await fetch('/api/server-types', {
-    headers: getAuthHeaders(),
-  })
-  if (!res.ok) throw new Error('Failed to fetch server types')
-  const data = await res.json()
-  return data.types
-}
-
-export async function fetchVersions(type: string): Promise<string[]> {
-  const res = await fetch(`/api/server-types/${type}/versions`, {
-    headers: getAuthHeaders(),
-  })
-  if (!res.ok) throw new Error('Failed to fetch versions')
-  const data = await res.json()
-  return data.versions
-}
-
 // System
 export interface SystemInfo {
   portRange?: { min: number; max: number }
+  totalRamMb?: number | null
+  scheduleTimezone?: string
 }
 
 export async function fetchSystemInfo(): Promise<SystemInfo> {
@@ -314,7 +323,7 @@ export function analyzeImport(
     xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
 
     xhr.open('POST', backendUrl(`/api/backups/${serverId}/import/analyze`))
-    const token = useAuthStore.getState().token
+    const token = currentAuthToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.setRequestHeader('x-filename', encodeURIComponent(file.name))
@@ -362,6 +371,42 @@ export async function updateProperties(serverId: string, properties: Record<stri
     body: JSON.stringify({ properties }),
   })
   if (!res.ok) throw new Error('Failed to update properties')
+}
+
+// Raw server.properties text (comments preserved). `null` when the file does
+// not exist yet: Minecraft creates it on the first start.
+export async function fetchRawProperties(serverId: string): Promise<string | null> {
+  const res = await fetch(`/api/servers/${serverId}/properties/raw`, {
+    headers: getAuthHeaders(),
+  })
+  if (res.status === 404) {
+    const data = await res.json().catch(() => ({}))
+    if (data.code === 'PROPERTIES_NOT_FOUND') return null
+  }
+  if (!res.ok) throw new Error('Failed to fetch server.properties')
+  const data = await res.json()
+  return data.content
+}
+
+export interface PropertiesWriteResult {
+  needsRestart: boolean
+  portConflict: boolean
+}
+
+export async function updateRawProperties(serverId: string, content: string): Promise<PropertiesWriteResult> {
+  const res = await fetch(`/api/servers/${serverId}/properties/raw`, {
+    method: 'PUT',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ content }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || 'Failed to save server.properties')
+  }
+  return res.json()
 }
 
 // API wrapper with axios-like interface for new hooks

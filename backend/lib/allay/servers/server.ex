@@ -67,8 +67,9 @@ defmodule Allay.Servers.Server do
   end
 
   @doc """
-  Changeset for partial server updates (name, port, ram, flags).
-  No ram cross-check — legacy PATCH /:id parity.
+  Changeset for partial server updates (name, port, ram, flags). RAM order is
+  checked against the existing row too, so a lone `ram_min_mb` above the stored
+  max is rejected (the JVM refuses -Xms > -Xmx at start).
   """
   def update_changeset(server, attrs) do
     server
@@ -78,6 +79,7 @@ defmodule Allay.Servers.Server do
     |> validate_port_range()
     |> validate_number(:ram_min_mb, greater_than_or_equal_to: 512, less_than_or_equal_to: 32_768)
     |> validate_number(:ram_max_mb, greater_than_or_equal_to: 512, less_than_or_equal_to: 32_768)
+    |> validate_ram_order_with_existing(server)
     |> unique_constraint(:port)
     |> unique_constraint(:rcon_port)
   end

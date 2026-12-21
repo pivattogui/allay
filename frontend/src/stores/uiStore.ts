@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-type PendingAction = 'start' | 'stop' | 'delete'
+export type PendingAction = 'start' | 'stop' | 'restart' | 'kill' | 'delete'
 
 interface UIState {
   pendingActions: Record<string, PendingAction>

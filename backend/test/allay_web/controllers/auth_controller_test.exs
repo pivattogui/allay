@@ -105,4 +105,22 @@ defmodule AllayWeb.AuthControllerTest do
       assert %{"code" => "UNAUTHORIZED"} = json_response(conn, 401)
     end
   end
+
+  describe "DELETE /api/auth/session" do
+    test "revokes the presented token", %{conn: conn} do
+      user = user_fixture()
+      token = Accounts.create_user_api_token(user)
+      other_token = Accounts.create_user_api_token(user)
+      authed = put_req_header(conn, "authorization", "Bearer #{token}")
+
+      assert response(delete(authed, ~p"/api/auth/session"), 204)
+
+      assert json_response(get(authed, ~p"/api/auth/me"), 401)
+      assert {:ok, _} = Accounts.fetch_user_by_api_token(other_token)
+    end
+
+    test "401 without a token", %{conn: conn} do
+      assert json_response(delete(conn, ~p"/api/auth/session"), 401)
+    end
+  end
 end

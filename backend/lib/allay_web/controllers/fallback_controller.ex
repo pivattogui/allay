@@ -77,6 +77,15 @@ defmodule AllayWeb.FallbackController do
     error(conn, :conflict, "Server is not running", "SERVER_NOT_RUNNING")
   end
 
+  def call(conn, {:error, :stop_timeout}) do
+    error(
+      conn,
+      :gateway_timeout,
+      "Server did not stop within the deadline; it was not started again",
+      "SERVER_STOP_TIMEOUT"
+    )
+  end
+
   def call(conn, {:error, {:operation_in_progress, operation}}) do
     conn
     |> put_status(:conflict)
@@ -159,6 +168,15 @@ defmodule AllayWeb.FallbackController do
   end
 
   # Migration shares the SERVER_RUNNING code but carries its own legacy message.
+  def call(conn, {:error, :downgrade_not_confirmed}) do
+    error(
+      conn,
+      :conflict,
+      "Moving to an older version can corrupt the world; confirm the downgrade to continue",
+      "DOWNGRADE_NOT_CONFIRMED"
+    )
+  end
+
   def call(conn, {:error, :migration_server_running}) do
     error(
       conn,

@@ -27,6 +27,12 @@ defmodule AllayWeb.AuthController do
     {:error, :missing_credentials}
   end
 
+  def logout(conn, _params) do
+    ["Bearer " <> token] = get_req_header(conn, "authorization")
+    :ok = Accounts.delete_user_api_token(token)
+    send_resp(conn, :no_content, "")
+  end
+
   def me(conn, _params) do
     user = conn.assigns.current_scope.user
     json(conn, %{user: %{id: user.id, username: user.username, createdAt: user.inserted_at}})

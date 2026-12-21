@@ -50,6 +50,13 @@ defmodule AllayWeb.ServerLifecycleControllerTest do
       assert %{"code" => "SERVER_NOT_RUNNING"} = json_response(conn, 409)
     end
 
+    test "POST /restart 409 SERVER_NOT_RUNNING on never-started server", %{conn: conn} do
+      server = server_fixture()
+
+      assert %{"code" => "SERVER_NOT_RUNNING"} =
+               json_response(post(conn, ~p"/api/servers/#{server.id}/restart"), 409)
+    end
+
     test "POST /kill 200 even on never-started server", %{conn: conn} do
       server = server_fixture()
       conn = post(conn, ~p"/api/servers/#{server.id}/kill")
@@ -174,6 +181,52 @@ defmodule AllayWeb.ServerLifecycleControllerTest do
 
       assert %{"message" => "Server stopped", "status" => %{"state" => "stopping"}} =
                json_response(stop_conn, 200)
+    end
+
+    test "POST /restart stops, waits for exit and starts again", %{conn: conn} do
+      rcon_port = System.unique_integer([:positive])
+      dir = Path.join(System.tmp_dir!(), "live-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.jar"), "fake")
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      server =
+        server_fixture(%{
+          directory: dir,
+          java_path: @fake_java,
+          java_version: "21",
+          rcon_port: rcon_port,
+          rcon_password: "pw"
+        })
+
+      on_exit(fn -> Runtime.remove_instance(server.id) end)
+      Phoenix.PubSub.subscribe(Allay.PubSub, Event.topic(server.id))
+
+      assert json_response(post(conn, ~p"/api/servers/#{server.id}/start"), 200)
+      FakeRcon.set(rcon_port, %{ready?: true})
+      assert_receive %Event{type: :status, data: %{state: :running}}, 3_000
+      %{pid: first_os_pid} = Runtime.status(server.id)
+
+      FakeRcon.set(rcon_port, %{
+        ready?: true,
+        on_exec: fn
+          "stop" ->
+            System.cmd("kill", ["-TERM", Integer.to_string(first_os_pid)])
+            {:ok, "Stopping"}
+
+          _ ->
+            {:ok, ""}
+        end
+      })
+
+      assert %{"message" => "Server restarting", "status" => %{"state" => state}} =
+               json_response(post(conn, ~p"/api/servers/#{server.id}/restart"), 200)
+
+      assert state in ["starting", "running"]
+      assert_receive %Event{type: :status, data: %{state: :stopped}}, 3_000
+      assert_receive %Event{type: :status, data: %{state: :running}}, 3_000
+      assert %{pid: second_os_pid} = Runtime.status(server.id)
+      assert second_os_pid != first_os_pid
     end
   end
 end

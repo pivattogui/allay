@@ -7,6 +7,7 @@ import { AutomationSection } from './sections/AutomationSection'
 import { BackupSection } from './sections/BackupSection'
 import { GameSettingsSection } from './sections/GameSettingsSection'
 import { MetadataSection } from './sections/MetadataSection'
+import { RawPropertiesSection } from './sections/RawPropertiesSection'
 import { ResourcesSection } from './sections/ResourcesSection'
 import { VersionSection } from './sections/VersionSection'
 
@@ -99,6 +100,18 @@ export function ServerSettingsTab({ serverId, isRunning }: ServerSettingsTabProp
           </AccordionTrigger>
           <AccordionContent>
             <GameSettingsSection serverId={serverId} isRunning={isRunning} />
+          </AccordionContent>
+        </AccordionItem>
+
+        <AccordionItem value="raw-properties" className="border rounded-lg px-4">
+          <AccordionTrigger className="hover:no-underline">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">Advanced: server.properties</span>
+              <span className="text-xs text-muted-foreground">(raw text)</span>
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
+            <RawPropertiesSection serverId={serverId} />
           </AccordionContent>
         </AccordionItem>
       </Accordion>

@@ -101,7 +101,7 @@ export function BackupSection({ serverId }: BackupSectionProps) {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="max-backups" className="text-xs">
-                    Max backups to keep
+                    Scheduled backups to keep
                   </Label>
                   <Input
                     id="max-backups"
@@ -114,6 +114,12 @@ export function BackupSection({ serverId }: BackupSectionProps) {
                   />
                 </div>
               </div>
+
+              <p className="text-xs text-muted-foreground">
+                A backup runs once the interval has passed since the last scheduled one, but only if a player is online
+                or someone played since then, so an idle server is not archived again. Retention removes only scheduled
+                backups; manual, pre-import and pre-migration backups are kept until you delete them.
+              </p>
 
               <div className="flex items-center justify-between">
                 <div>

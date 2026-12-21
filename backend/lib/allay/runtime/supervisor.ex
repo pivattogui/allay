@@ -1,8 +1,8 @@
 defmodule Allay.Runtime.Supervisor do
   @moduledoc """
   Top of the runtime tree: a unique Registry for per-server process
-  lookup and a DynamicSupervisor that holds one InstanceSupervisor
-  subtree per active server.
+  lookup, the `PlayerActivity` table owner, and a DynamicSupervisor that
+  holds one InstanceSupervisor subtree per active server.
 
   InstanceSupervisors are started `:temporary`: a server whose subtree
   dies (e.g. ServerRuntime exhausting its restart limit and the
@@ -21,6 +21,7 @@ defmodule Allay.Runtime.Supervisor do
   def init(_opts) do
     children = [
       {Registry, keys: :unique, name: Allay.Runtime.Registry},
+      Allay.Runtime.PlayerActivity,
       {DynamicSupervisor, name: Allay.Runtime.ServerSupervisor, strategy: :one_for_one}
     ]
 

@@ -50,4 +50,13 @@ defmodule Allay.Accounts do
       _ -> :error
     end
   end
+
+  @doc "Revokes an API token so it stops authenticating immediately. Idempotent."
+  def delete_user_api_token(token) when is_binary(token) do
+    with {:ok, query} <- UserToken.api_token_query(token) do
+      Repo.delete_all(query)
+    end
+
+    :ok
+  end
 end

@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import type { PendingAction } from '@/stores/uiStore'
 import type { Server } from '@/types/server'
 
 interface ServerCardProps {
   server: Server
-  pendingAction?: 'start' | 'stop' | 'delete'
+  pendingAction?: PendingAction
   onAction: (serverId: string, action: 'start' | 'stop' | 'delete') => void
 }
 
@@ -56,6 +57,8 @@ export function ServerCard({ server, pendingAction, onAction }: ServerCardProps)
               <Loader2 className="h-4 w-4 animate-spin" />
               {pendingAction === 'start' && 'Starting server...'}
               {pendingAction === 'stop' && 'Stopping server...'}
+              {pendingAction === 'restart' && 'Restarting server...'}
+              {pendingAction === 'kill' && 'Killing server...'}
               {pendingAction === 'delete' && 'Deleting server...'}
             </div>
           </div>

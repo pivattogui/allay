@@ -24,6 +24,8 @@ interface FileUploaderProps {
 }
 
 interface UploadFile {
+  // Items are removed by position, so the index cannot serve as a React key.
+  id: string
   file: File
   status: 'pending' | 'uploading' | 'success' | 'error'
   progress?: number
@@ -68,6 +70,7 @@ export function FileUploader({
       }
 
       const uploadFiles: UploadFile[] = newFiles.map((file) => ({
+        id: crypto.randomUUID(),
         file,
         status: 'pending' as const,
       }))
@@ -111,8 +114,8 @@ export function FileUploader({
     [addFiles],
   )
 
-  const removeFile = (index: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index))
+  const removeFile = (id: string) => {
+    setFiles((prev) => prev.filter((item) => item.id !== id))
   }
 
   const clearFiles = () => {
@@ -234,8 +237,8 @@ export function FileUploader({
         {/* File list */}
         {files.length > 0 && (
           <div className="space-y-2 max-h-48 overflow-auto">
-            {files.map((item, index) => (
-              <div key={index} className="flex items-center gap-3 p-2 rounded bg-muted/50">
+            {files.map((item) => (
+              <div key={item.id} className="flex items-center gap-3 p-2 rounded bg-muted/50">
                 <FileIcon className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm truncate">{item.file.name}</p>
@@ -246,7 +249,7 @@ export function FileUploader({
                     variant="ghost"
                     size="sm"
                     className="h-6 w-6 p-0"
-                    onClick={() => removeFile(index)}
+                    onClick={() => removeFile(item.id)}
                     disabled={isUploading}
                   >
                     <X className="h-4 w-4" />

@@ -5,6 +5,7 @@ defmodule AllayWeb.ServerPropertiesControllerTest do
   import Allay.ServersFixtures
 
   alias Allay.Accounts
+  alias Allay.Minecraft.Properties
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -36,6 +37,16 @@ defmodule AllayWeb.ServerPropertiesControllerTest do
                json_response(get(conn, ~p"/api/servers/#{server.id}/properties"), 200)
     end
 
+    test "omits the Allay-managed RCON keys", %{conn: conn} do
+      {server, _dir} =
+        server_with_dir("motd=hi\nenable-rcon=true\nrcon.port=35565\nrcon.password=secret\n")
+
+      assert %{"properties" => properties} =
+               json_response(get(conn, ~p"/api/servers/#{server.id}/properties"), 200)
+
+      assert properties == %{"motd" => "hi"}
+    end
+
     test "200 with empty map when file missing", %{conn: conn} do
       {server, _dir} = server_with_dir(nil)
 
@@ -62,6 +73,35 @@ defmodule AllayWeb.ServerPropertiesControllerTest do
       assert File.read!(Path.join(dir, "server.properties")) =~ "motd=new"
     end
 
+    test "ignores submitted RCON values and writes the provisioned ones", %{conn: conn} do
+      {server, dir} = server_with_dir("server-port=25565\n", %{port: 25_565, rcon_port: 35_565})
+
+      conn =
+        put(conn, ~p"/api/servers/#{server.id}/properties", %{
+          "properties" => %{"enable-rcon" => "false", "rcon.port" => "1", "motd" => "new"}
+        })
+
+      assert json_response(conn, 200)
+      written = Properties.parse(File.read!(Path.join(dir, "server.properties")))
+      assert written["enable-rcon"] == "true"
+      assert written["rcon.port"] == "35565"
+      assert written["rcon.password"] == server.rcon_password
+      assert written["motd"] == "new"
+    end
+
+    test "rcon.port follows a server-port change", %{conn: conn} do
+      {server, dir} = server_with_dir("server-port=25565\n", %{port: 25_565, rcon_port: 35_565})
+
+      conn =
+        put(conn, ~p"/api/servers/#{server.id}/properties", %{
+          "properties" => %{"server-port" => "25566"}
+        })
+
+      assert %{"portConflict" => false} = json_response(conn, 200)
+      written = Properties.parse(File.read!(Path.join(dir, "server.properties")))
+      assert written["rcon.port"] == "35566"
+    end
+
     test "portConflict true when the requested port is taken", %{conn: conn} do
       _holder = server_fixture(%{port: 25_570, rcon_port: 35_570})
       {server, _dir} = server_with_dir("server-port=25565\n", %{port: 25_565, rcon_port: 35_565})
@@ -85,8 +125,9 @@ defmodule AllayWeb.ServerPropertiesControllerTest do
   end
 
   describe "GET /api/servers/:id/properties/raw" do
-    test "200 with verbatim content", %{conn: conn} do
-      {server, _dir} = server_with_dir("# comment\nserver-port=25565\n")
+    test "200 with content minus the RCON lines", %{conn: conn} do
+      {server, _dir} =
+        server_with_dir("# comment\nserver-port=25565\nrcon.password=secret\nenable-rcon=true\n")
 
       assert %{"content" => "# comment\nserver-port=25565\n"} =
                json_response(get(conn, ~p"/api/servers/#{server.id}/properties/raw"), 200)
@@ -109,14 +150,17 @@ defmodule AllayWeb.ServerPropertiesControllerTest do
   end
 
   describe "PUT /api/servers/:id/properties/raw" do
-    test "200 writes verbatim and reports needsRestart", %{conn: conn} do
+    test "200 writes the content with RCON forced and reports needsRestart", %{conn: conn} do
       {server, dir} = server_with_dir("server-port=25565\n", %{port: 25_565, rcon_port: 35_565})
-      content = "# kept\nserver-port=25566\nmotd=hi\n"
+      content = "# kept\nserver-port=25566\nenable-rcon=false\nmotd=hi\n"
 
       conn = put(conn, ~p"/api/servers/#{server.id}/properties/raw", %{"content" => content})
 
       assert %{"needsRestart" => false, "portConflict" => false} = json_response(conn, 200)
-      assert File.read!(Path.join(dir, "server.properties")) == content
+
+      assert File.read!(Path.join(dir, "server.properties")) ==
+               "# kept\nserver-port=25566\nenable-rcon=true\nmotd=hi\n" <>
+                 "rcon.port=35566\nrcon.password=#{server.rcon_password}\n"
     end
 
     test "404 for unknown id", %{conn: conn} do

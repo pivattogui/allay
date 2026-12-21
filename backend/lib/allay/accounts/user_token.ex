@@ -52,4 +52,23 @@ defmodule Allay.Accounts.UserToken do
         :error
     end
   end
+
+  @doc """
+  Returns `{:ok, query}` selecting the API token row for `encoded_token`
+  (expired or not), or `:error` for undecodable input. Used for revocation.
+  """
+  def api_token_query(encoded_token) do
+    case Base.url_decode64(encoded_token, padding: false) do
+      {:ok, decoded_token} ->
+        hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+
+        {:ok,
+         from(token in __MODULE__,
+           where: token.context == "api-token" and token.token == ^hashed_token
+         )}
+
+      :error ->
+        :error
+    end
+  end
 end

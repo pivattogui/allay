@@ -1,6 +1,19 @@
-import { Archive, ArrowLeft, FolderOpen, MoreVertical, Play, Settings, Square, Terminal, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  ArrowLeft,
+  FolderOpen,
+  MoreVertical,
+  Play,
+  RotateCw,
+  Settings,
+  Skull,
+  Square,
+  Terminal,
+  Trash2,
+} from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { BackupList } from '@/components/backups/BackupList'
 import { ConsoleView } from '@/components/console/ConsoleView'
 import { FileBrowser } from '@/components/files'
@@ -17,7 +30,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useDeleteServer, useStartServer, useStopServer } from '@/hooks/useServerActions'
+import {
+  useDeleteServer,
+  useKillServer,
+  useRestartServer,
+  useStartServer,
+  useStopServer,
+} from '@/hooks/useServerActions'
 import { useServers } from '@/hooks/useServers'
 
 export function ServerDetailPage() {
@@ -25,6 +44,7 @@ export function ServerDetailPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [killDialogOpen, setKillDialogOpen] = useState(false)
 
   const tab = searchParams.get('tab') || 'console'
   const { data: servers = [] } = useServers()
@@ -32,6 +52,8 @@ export function ServerDetailPage() {
 
   const startServer = useStartServer()
   const stopServer = useStopServer()
+  const restartServer = useRestartServer()
+  const killServer = useKillServer()
   const deleteServerMutation = useDeleteServer()
 
   const setTab = useCallback(
@@ -41,7 +63,7 @@ export function ServerDetailPage() {
     [setSearchParams],
   )
 
-  const handleServerAction = (action: 'start' | 'stop' | 'delete') => {
+  const handleServerAction = (action: 'start' | 'stop' | 'restart' | 'kill' | 'delete') => {
     if (!server) return
 
     switch (action) {
@@ -50,6 +72,14 @@ export function ServerDetailPage() {
         break
       case 'stop':
         stopServer.mutate(server.id)
+        break
+      case 'restart':
+        restartServer.mutate(server.id, {
+          onError: (error) => toast.error(error.message),
+        })
+        break
+      case 'kill':
+        killServer.mutate(server.id)
         break
       case 'delete':
         deleteServerMutation.mutate(server.id)
@@ -75,6 +105,7 @@ export function ServerDetailPage() {
 
   const isRunning = server.status.state === 'running'
   const isBusy = server.status.state === 'starting' || server.status.state === 'stopping'
+  const hasProcess = server.status.state !== 'stopped' && server.status.state !== 'crashed'
 
   return (
     <>
@@ -102,10 +133,21 @@ export function ServerDetailPage() {
 
               <div className="flex items-center gap-2">
                 {isRunning ? (
-                  <Button variant="secondary" size="sm" onClick={() => handleServerAction('stop')} disabled={isBusy}>
-                    <Square className="h-4 w-4 mr-2" />
-                    Stop
-                  </Button>
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleServerAction('restart')}
+                      disabled={isBusy || restartServer.isPending}
+                    >
+                      <RotateCw className="h-4 w-4 mr-2" />
+                      Restart
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => handleServerAction('stop')} disabled={isBusy}>
+                      <Square className="h-4 w-4 mr-2" />
+                      Stop
+                    </Button>
+                  </>
                 ) : (
                   <Button variant="default" size="sm" onClick={() => handleServerAction('start')} disabled={isBusy}>
                     <Play className="h-4 w-4 mr-2" />
@@ -128,6 +170,14 @@ export function ServerDetailPage() {
                       <span>:{server.port}</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onClick={() => setKillDialogOpen(true)}
+                      disabled={!hasProcess}
+                    >
+                      <Skull className="mr-2 h-4 w-4" />
+                      Force Kill
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
                       onClick={() => setDeleteDialogOpen(true)}
@@ -200,6 +250,20 @@ export function ServerDetailPage() {
           </Tabs>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={killDialogOpen}
+        onOpenChange={setKillDialogOpen}
+        title="Force Kill Server"
+        description={`Kill "${server.name}" immediately? The world is not saved first, so recent progress can be lost. Use this only when the server does not respond to Stop.`}
+        confirmLabel="Kill"
+        cancelLabel="Cancel"
+        variant="destructive"
+        onConfirm={() => {
+          handleServerAction('kill')
+          setKillDialogOpen(false)
+        }}
+      />
 
       <ConfirmDialog
         open={deleteDialogOpen}

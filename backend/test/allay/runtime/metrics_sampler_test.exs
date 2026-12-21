@@ -1,7 +1,7 @@
 defmodule Allay.Runtime.MetricsSamplerTest do
   use ExUnit.Case, async: true
 
-  alias Allay.Runtime.{Event, MetricsSampler}
+  alias Allay.Runtime.{Event, MetricsSampler, PlayerActivity}
 
   setup do
     server_id = "srv-#{System.unique_integer([:positive])}"
@@ -80,6 +80,21 @@ defmodule Allay.Runtime.MetricsSamplerTest do
 
     Event.broadcast(id, :log, log_line("There are 1 of a max of 50 players online: a"))
     assert_receive %Event{type: :metrics, data: %{player_max: 50}}, 1_000
+  end
+
+  test "player_max is seeded from the start options", %{server_id: id} do
+    start_sampler!(id, player_max: 64)
+    assert_receive %Event{type: :metrics, data: %{player_max: 64}}, 1_000
+  end
+
+  test "joins and leaves record player activity", %{server_id: id} do
+    start_sampler!(id, interval_ms: 60_000)
+    assert_receive %Event{type: :metrics}, 1_000
+    assert PlayerActivity.last_seen_at(id) == nil
+
+    Event.broadcast(id, :log, log_line("Steve joined the game"))
+    assert_receive %Event{type: :metrics, data: %{player_count: 1}}, 1_000
+    assert %DateTime{} = PlayerActivity.last_seen_at(id)
   end
 
   test "dead pid stops broadcasting", %{server_id: id} do

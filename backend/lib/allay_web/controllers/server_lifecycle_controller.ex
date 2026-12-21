@@ -24,6 +24,15 @@ defmodule AllayWeb.ServerLifecycleController do
     end
   end
 
+  def restart(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, _server} <- fetch_server(scope, id),
+         {:ok, status} <- Servers.restart_server(scope, id, start_opts()) do
+      json(conn, %{message: "Server restarting", status: ServerJSON.status(status)})
+    end
+  end
+
   def kill(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 

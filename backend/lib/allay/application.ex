@@ -5,8 +5,12 @@ defmodule Allay.Application do
 
   use Application
 
+  alias Allay.Servers.ScheduleTimezone
+
   @impl true
   def start(_type, _args) do
+    ScheduleTimezone.validate!()
+
     children = [
       AllayWeb.Telemetry,
       Allay.Repo,

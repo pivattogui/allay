@@ -164,6 +164,13 @@ defmodule Allay.Servers.ServerTest do
   # ── update_changeset ──────────────────────────────────────────────────────────
 
   describe "update_changeset/2" do
+    test "rejects ram_min_mb above the stored ram_max_mb" do
+      cs =
+        Server.update_changeset(%Server{ram_min_mb: 1024, ram_max_mb: 2048}, %{ram_min_mb: 4096})
+
+      refute cs.valid?
+    end
+
     test "accepts partial updates" do
       cs = Server.update_changeset(%Server{}, %{name: "Renamed"})
       assert cs.valid?
@@ -182,12 +189,6 @@ defmodule Allay.Servers.ServerTest do
     test "port inside range accepted" do
       cs = Server.update_changeset(%Server{}, %{port: 25_570})
       assert cs.valid?
-    end
-
-    test "NO ram cross-check on update_changeset (legacy parity)" do
-      # update_changeset does not validate ram_min <= ram_max
-      cs = Server.update_changeset(%Server{}, %{ram_min_mb: 2048, ram_max_mb: 1024})
-      refute Map.has_key?(errors_on(cs), :ram_max_mb)
     end
   end
 

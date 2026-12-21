@@ -16,9 +16,13 @@ interface ConsoleViewProps {
   lastError?: string
 }
 
+// The buffer drops lines from the front, so array positions are not stable keys.
+type KeyedLogEntry = LogEntry & { key: number }
+
 export function ConsoleView({ serverId, serverName: _serverName, serverState, lastError }: ConsoleViewProps) {
   const isRunning = serverState === 'running'
-  const [logs, setLogs] = useState<LogEntry[]>([])
+  const [logs, setLogs] = useState<KeyedLogEntry[]>([])
+  const nextLogKey = useRef(0)
   const [metricsHistory, setMetricsHistory] = useState<ServerMetrics[]>([])
   const [command, setCommand] = useState('')
   const [showMetrics, setShowMetrics] = useState(true)
@@ -27,8 +31,10 @@ export function ConsoleView({ serverId, serverName: _serverName, serverState, la
   const [autoScroll, setAutoScroll] = useState(true)
 
   const handleLog = useCallback((log: LogEntry) => {
+    nextLogKey.current += 1
+    const keyedLog = { ...log, key: nextLogKey.current }
     setLogs((prev) => {
-      const newLogs = [...prev, log]
+      const newLogs = [...prev, keyedLog]
       if (newLogs.length > 500) {
         return newLogs.slice(-500)
       }
@@ -93,6 +99,7 @@ export function ConsoleView({ serverId, serverName: _serverName, serverState, la
       {/* Metrics Section */}
       <div className="flex-shrink-0 border-b border-border">
         <button
+          type="button"
           onClick={() => setShowMetrics(!showMetrics)}
           className="w-full px-6 py-3 flex items-center justify-between text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
@@ -126,8 +133,8 @@ export function ConsoleView({ serverId, serverName: _serverName, serverState, la
             <div className="flex items-center justify-center h-full text-muted-foreground">Waiting for logs...</div>
           ) : (
             <div className="space-y-0.5">
-              {logs.map((log, i) => (
-                <div key={i} className="flex gap-3 hover:bg-white/5 px-1 -mx-1 rounded">
+              {logs.map((log) => (
+                <div key={log.key} className="flex gap-3 hover:bg-white/5 px-1 -mx-1 rounded">
                   <span className="text-muted-foreground flex-shrink-0 tabular-nums">
                     {new Date(log.timestamp).toLocaleTimeString()}
                   </span>

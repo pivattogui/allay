@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createBackup, deleteBackup, fetchBackups, restoreBackup, updateBackupConfig } from '../lib/api'
+import {
+  type BackupsResponse,
+  createBackup,
+  deleteBackup,
+  fetchBackups,
+  restoreBackup,
+  updateBackupConfig,
+} from '../lib/api'
 import { serverKeys } from '../lib/queryKeys'
 
 export function useBackups(serverId: string, refetchInterval?: number) {
@@ -20,7 +27,7 @@ export function useCreateBackup(serverId: string) {
       await queryClient.cancelQueries({ queryKey: serverKeys.backups(serverId) })
       const previous = queryClient.getQueryData(serverKeys.backups(serverId))
 
-      queryClient.setQueryData(serverKeys.backups(serverId), (old: any) => {
+      queryClient.setQueryData(serverKeys.backups(serverId), (old: BackupsResponse | undefined) => {
         if (!old) return old
         const optimistic = {
           id: `pending-${Date.now()}`,

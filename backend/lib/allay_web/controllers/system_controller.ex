@@ -1,8 +1,10 @@
 defmodule AllayWeb.SystemController do
   use AllayWeb, :controller
 
+  alias Allay.HostMemory
   alias Allay.Minecraft.Versions
   alias Allay.Servers.JavaRegistry
+  alias Allay.Servers.ScheduleTimezone
 
   action_fallback AllayWeb.FallbackController
 
@@ -51,12 +53,11 @@ defmodule AllayWeb.SystemController do
     json(conn, %{
       platform: to_string(:os.type() |> elem(1)),
       arch: to_string(:erlang.system_info(:system_architecture)),
-      # os_mon is intentionally not a dependency; total RAM is not surfaced
-      # (the React client only reads portRange). Left as 0 for parity shape.
-      totalRamMb: 0,
+      totalRamMb: HostMemory.total_mb(),
       cpuCount: System.schedulers_online(),
       portRange: %{min: range.first, max: range.last},
-      javaMajors: JavaRegistry.runtimes() |> Map.keys() |> Enum.sort()
+      javaMajors: JavaRegistry.runtimes() |> Map.keys() |> Enum.sort(),
+      scheduleTimezone: ScheduleTimezone.name()
     })
   end
 end

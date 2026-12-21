@@ -8,7 +8,9 @@ defmodule Allay.Runtime.MetricsSampler do
 
   use GenServer
 
-  alias Allay.Runtime.Event
+  alias Allay.Runtime.{Event, PlayerActivity}
+
+  @default_player_max 20
 
   @join_leave ~r/^\S+ (?<verb>joined|left) the game$/
   @list_output ~r/There are (?<count>\d+) of a max of (?<max>\d+) players online/
@@ -38,7 +40,7 @@ defmodule Allay.Runtime.MetricsSampler do
       cores: Keyword.get(opts, :cores, System.schedulers_online()),
       ps_fun: Keyword.get(opts, :ps_fun, &default_ps/1),
       player_count: 0,
-      player_max: 20,
+      player_max: Keyword.get(opts, :player_max) || @default_player_max,
       last_sample: nil
     }
 
@@ -83,6 +85,8 @@ defmodule Allay.Runtime.MetricsSampler do
     cond do
       captures = Regex.named_captures(@join_leave, message) ->
         delta = if captures["verb"] == "joined", do: 1, else: -1
+        # A leave also proves a player was online until now.
+        record_activity(state.server_id)
         state = %{state | player_count: max(state.player_count + delta, 0)}
         broadcast_if_sampled(state)
 
@@ -93,6 +97,7 @@ defmodule Allay.Runtime.MetricsSampler do
             player_max: String.to_integer(captures["max"])
         }
 
+        if state.player_count > 0, do: record_activity(state.server_id)
         broadcast_if_sampled(state)
 
       captures = Regex.named_captures(@max_players, message) ->
@@ -102,6 +107,8 @@ defmodule Allay.Runtime.MetricsSampler do
         state
     end
   end
+
+  defp record_activity(server_id), do: PlayerActivity.record(server_id, DateTime.utc_now())
 
   defp broadcast_if_sampled(%{last_sample: nil} = state), do: state
   defp broadcast_if_sampled(state), do: broadcast(state)

@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 export interface MigrationInput {
   type: 'vanilla' | 'paper'
   version: string
+  confirmDowngrade?: boolean
 }
 
 export interface MigrationResult {

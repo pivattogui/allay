@@ -16,7 +16,8 @@ defmodule Allay.BackupsTest do
   end
 
   # Builds a tmp data_dir with a server directory tree at
-  # {data_dir}/servers/{id} containing a world, a server.jar and a logs dir,
+  # {data_dir}/servers/{id} containing a world, a server.jar, plugin and mod
+  # jars and a logs dir,
   # then inserts a server row pointing at it. Returns {scope, server, data_dir}.
   defp seed_server do
     scope = scope()
@@ -27,6 +28,10 @@ defmodule Allay.BackupsTest do
     File.mkdir_p!(Path.join(dir, "world"))
     File.write!(Path.join([dir, "world", "level.dat"]), "level-data")
     File.write!(Path.join(dir, "server.jar"), "JAR-BYTES")
+    File.mkdir_p!(Path.join(dir, "plugins"))
+    File.write!(Path.join([dir, "plugins", "Essentials.jar"]), "PLUGIN-BYTES")
+    File.mkdir_p!(Path.join(dir, "mods"))
+    File.write!(Path.join([dir, "mods", "lithium.jar"]), "MOD-BYTES")
     File.mkdir_p!(Path.join(dir, "logs"))
     File.write!(Path.join([dir, "logs", "latest.log"]), "log-line")
 
@@ -64,7 +69,7 @@ defmodule Allay.BackupsTest do
   end
 
   describe "create_backup/4 happy path" do
-    test "creates a completed backup excluding jars and logs by default" do
+    test "creates a completed backup excluding the server jar and logs by default" do
       {scope, server, data_dir} = seed_server()
 
       assert {:ok, %Backup{} = backup} =
@@ -84,6 +89,8 @@ defmodule Allay.BackupsTest do
       assert File.exists?(Path.join([scratch, base, "world", "level.dat"]))
       refute File.exists?(Path.join([scratch, base, "server.jar"]))
       refute File.exists?(Path.join([scratch, base, "logs"]))
+      assert File.read!(Path.join([scratch, base, "plugins", "Essentials.jar"])) == "PLUGIN-BYTES"
+      assert File.read!(Path.join([scratch, base, "mods", "lithium.jar"])) == "MOD-BYTES"
     end
 
     test "include_logs config keeps logs in the archive" do
@@ -156,19 +163,33 @@ defmodule Allay.BackupsTest do
   end
 
   describe "create_backup/4 running server commands" do
-    test "issues save-off, save-all then save-on around a successful backup" do
+    test "issues save-off, save-all flush then save-on around a successful backup" do
       {scope, server, data_dir} = seed_server()
       runtime = StubRuntime.install(:running)
 
       assert {:ok, _backup} =
                Backups.create_backup(scope, server.id, "manual",
                  data_dir: data_dir,
-                 runtime: runtime,
-                 save_wait_ms: 0
+                 runtime: runtime
                )
 
       assert_received {:stub_command, _, "save-off"}
-      assert_received {:stub_command, _, "save-all"}
+      assert_received {:stub_command, _, "save-all flush"}
+      assert_received {:stub_command, _, "save-on"}
+    end
+
+    test "archives anyway when the save is not confirmed in time" do
+      {scope, server, data_dir} = seed_server()
+      runtime = StubRuntime.install(:running)
+      Process.put(:stub_runtime_silent_save, true)
+
+      assert {:ok, %Backup{status: "completed"}} =
+               Backups.create_backup(scope, server.id, "manual",
+                 data_dir: data_dir,
+                 runtime: runtime,
+                 save_timeout_ms: 50
+               )
+
       assert_received {:stub_command, _, "save-on"}
     end
 
@@ -180,7 +201,6 @@ defmodule Allay.BackupsTest do
                Backups.create_backup(scope, server.id, "manual",
                  data_dir: data_dir,
                  runtime: runtime,
-                 save_wait_ms: 0,
                  tar_cmd: failing_tar()
                )
 
@@ -239,7 +259,7 @@ defmodule Allay.BackupsTest do
   end
 
   describe "retention" do
-    test "trims rows and files beyond max_backups when a config row exists" do
+    test "trims scheduled rows and files beyond max_backups, sparing other types" do
       {scope, server, data_dir} = seed_server()
       backups_dir = Path.join(data_dir, "backups")
       File.mkdir_p!(backups_dir)
@@ -263,7 +283,7 @@ defmodule Allay.BackupsTest do
             server_id: server.id,
             filename: fname,
             size_bytes: 10,
-            type: "manual",
+            type: "scheduled",
             status: "completed",
             inserted_at: ts
           })
@@ -271,11 +291,25 @@ defmodule Allay.BackupsTest do
           {i, fname}
         end
 
-      # A fresh create triggers retention; it leaves max_backups (10) rows.
-      {:ok, _newest} = Backups.create_backup(scope, server.id, "manual", data_dir: data_dir)
+      manual_fname = "#{server.id}_manual-oldest.tar.gz"
+      File.write!(Path.join(backups_dir, manual_fname), "manual")
 
-      remaining = scope |> Backups.list_backups(server.id) |> length()
-      assert remaining == 10
+      Repo.insert!(%Backup{
+        server_id: server.id,
+        filename: manual_fname,
+        size_bytes: 10,
+        type: "manual",
+        status: "completed",
+        inserted_at: ~U[2025-01-01 00:00:00Z]
+      })
+
+      # A fresh scheduled create triggers retention; it leaves max_backups (10)
+      # scheduled rows and never touches the older manual one.
+      {:ok, _newest} = Backups.create_backup(scope, server.id, "scheduled", data_dir: data_dir)
+
+      types = scope |> Backups.list_backups(server.id) |> Enum.frequencies_by(& &1.type)
+      assert types == %{"scheduled" => 10, "manual" => 1}
+      assert File.exists?(Path.join(backups_dir, manual_fname))
 
       # Oldest two seeds (i=1, i=2) and their files are gone.
       for {i, fname} <- filenames, i <= 2 do
@@ -386,6 +420,21 @@ defmodule Allay.BackupsTest do
       parent = Path.dirname(server.directory)
       leftovers = parent |> File.ls!() |> Enum.filter(&String.contains?(&1, "_pre_restore_"))
       assert leftovers == []
+    end
+
+    test "keeps plugin and mod jars across a restore" do
+      {scope, server, data_dir} = seed_server()
+      {:ok, backup} = Backups.create_backup(scope, server.id, "manual", data_dir: data_dir)
+
+      File.rm_rf!(Path.join(server.directory, "plugins"))
+      File.rm_rf!(Path.join(server.directory, "mods"))
+
+      assert :ok = Backups.restore_backup(scope, server.id, backup.id, data_dir: data_dir)
+
+      assert File.read!(Path.join([server.directory, "plugins", "Essentials.jar"])) ==
+               "PLUGIN-BYTES"
+
+      assert File.read!(Path.join([server.directory, "mods", "lithium.jar"])) == "MOD-BYTES"
     end
 
     test "refuses to restore while the server is running or starting" do

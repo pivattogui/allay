@@ -11,8 +11,19 @@ defmodule Allay.Minecraft.Rcon do
   MUST close and reconnect; `close/1` is always safe to call, even after
   an error.
 
-  Responses larger than one packet (~4 KiB) are truncated by design
-  until the runtime layer needs full multi-packet reassembly.
+  ## Multi-packet responses
+
+  Minecraft splits command output larger than ~4 KiB across several packets
+  with the same id and no end marker. `exec/2` therefore sends a second,
+  empty packet of an unknown type; Minecraft answers it ("Unknown request")
+  only after the whole command response, so its id marks the end of the
+  output.
+
+  That marker is sent only once the first response packet has arrived.
+  Minecraft reads one packet per socket read and drops the connection when a
+  read holds more than one, so sending both packets back to back failed with
+  `{:error, :closed}` whenever TCP coalesced them. Minecraft writes the whole
+  response before reading again, so the marker still lands after every chunk.
   """
 
   @auth_type 3
@@ -24,6 +35,10 @@ defmodule Allay.Minecraft.Rcon do
   # Minecraft echoes back whatever id it received. Unique ids matter only
   # for multiplexed (pipelined) protocols.
   @request_id 1
+  @end_marker_id 2
+  # SERVERDATA_RESPONSE_VALUE: a type Minecraft does not handle as a request,
+  # so it replies with an "Unknown request" packet carrying our id.
+  @end_marker_type 0
 
   defstruct [:socket, :timeout]
 
@@ -75,24 +90,37 @@ defmodule Allay.Minecraft.Rcon do
     end
   end
 
-  def exec(%__MODULE__{} = conn, command) when is_binary(command) do
-    with {:ok, response} <- request(conn, @exec_type, command) do
-      {:ok, response.body}
+  def exec(%__MODULE__{socket: socket, timeout: timeout} = conn, command)
+      when is_binary(command) do
+    with :ok <- :gen_tcp.send(socket, encode_packet(@request_id, @exec_type, command)),
+         {:ok, first, rest} <- recv_packet(socket, timeout, ""),
+         :ok <- :gen_tcp.send(socket, encode_packet(@end_marker_id, @end_marker_type, "")) do
+      collect_response(conn, rest, [first.body])
+    end
+  end
+
+  defp collect_response(%__MODULE__{socket: socket, timeout: timeout} = conn, buffer, bodies) do
+    with {:ok, packet, rest} <- recv_packet(socket, timeout, buffer) do
+      case packet.id do
+        @end_marker_id -> {:ok, bodies |> Enum.reverse() |> IO.iodata_to_binary()}
+        _ -> collect_response(conn, rest, [packet.body | bodies])
+      end
     end
   end
 
   def close(%__MODULE__{socket: socket}), do: :gen_tcp.close(socket)
 
   defp request(%__MODULE__{socket: socket, timeout: timeout}, type, body) do
-    with :ok <- :gen_tcp.send(socket, encode_packet(@request_id, type, body)) do
-      recv_packet(socket, timeout, "")
+    with :ok <- :gen_tcp.send(socket, encode_packet(@request_id, type, body)),
+         {:ok, packet, _rest} <- recv_packet(socket, timeout, "") do
+      {:ok, packet}
     end
   end
 
   defp recv_packet(socket, timeout, buffer) do
     case decode_packet(buffer) do
-      {:ok, packet, _rest} ->
-        {:ok, packet}
+      {:ok, packet, rest} ->
+        {:ok, packet, rest}
 
       {:error, :malformed_packet} = error ->
         error

@@ -9,8 +9,10 @@ import {
   type ServerConfig,
   useDeleteServerIcon,
   useUpdateServerConfig,
+  useUpdateServerPort,
   useUploadServerIcon,
 } from '@/hooks/useServerConfig'
+import { useSystemInfo } from '@/hooks/useSystemInfo'
 import { backendFetch as fetch } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores'
@@ -22,6 +24,7 @@ interface MetadataSectionProps {
 
 export function MetadataSection({ serverId, config }: MetadataSectionProps) {
   const [name, setName] = useState(config.name)
+  const [port, setPort] = useState(String(config.port))
   const [_iconKey, setIconKey] = useState(Date.now())
   const [iconUrl, setIconUrl] = useState<string | null>(null)
   const { toast } = useToast()
@@ -62,6 +65,9 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
   }, [serverId, config.iconPath, token, iconUrl])
 
   const updateConfig = useUpdateServerConfig(serverId)
+  const updatePort = useUpdateServerPort(serverId)
+  const { data: systemInfo } = useSystemInfo()
+  const portRange = systemInfo?.portRange
   const uploadIcon = useUploadServerIcon(serverId)
   const deleteIcon = useDeleteServerIcon(serverId)
 
@@ -73,6 +79,27 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
       toast({ title: 'Name updated successfully' })
     } catch {
       toast({ title: 'Failed to update name', variant: 'destructive' })
+    }
+  }
+
+  const handleSavePort = async () => {
+    const portNumber = parseInt(port, 10)
+    if (Number.isNaN(portNumber) || portNumber === config.port) return
+
+    if (portRange && (portNumber < portRange.min || portNumber > portRange.max)) {
+      toast({ title: `Port must be between ${portRange.min} and ${portRange.max}`, variant: 'destructive' })
+      return
+    }
+
+    try {
+      await updatePort.mutateAsync(portNumber)
+      toast({ title: 'Port updated', description: 'Restart the server for the new port to take effect' })
+    } catch (error) {
+      toast({
+        title: 'Failed to update port',
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      })
     }
   }
 
@@ -124,6 +151,28 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">Display name for the server (1-50 characters)</p>
+      </div>
+
+      {/* Server Port */}
+      <div className="space-y-2">
+        <Label htmlFor="port">Server Port</Label>
+        <div className="flex gap-2">
+          <Input
+            id="port"
+            type="number"
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+            min={portRange?.min}
+            max={portRange?.max}
+            className="w-40"
+          />
+          <Button onClick={handleSavePort} disabled={port === String(config.port) || updatePort.isPending}>
+            {updatePort.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {portRange ? `Allowed range: ${portRange.min}–${portRange.max}. ` : ''}Applies on the next start.
+        </p>
       </div>
 
       {/* Server Icon */}

@@ -52,6 +52,7 @@ services:
       MC_PORT_MIN: ${MC_PORT_MIN:-25565}
       MC_PORT_MAX: ${MC_PORT_MAX:-25575}
       POOL_SIZE: ${POOL_SIZE:-10}
+      ALLAY_TIMEZONE: ${ALLAY_TIMEZONE:-Etc/UTC}
     ports:
       - "${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}:${MC_PORT_MIN:-25565}-${MC_PORT_MAX:-25575}"
     volumes:

@@ -113,7 +113,7 @@ defmodule Allay.Servers.Import do
   end
 
   defp pre_import_backup(scope, server_id, opts) do
-    backup_opts = Keyword.take(opts, [:data_dir, :runtime, :tar_cmd, :save_wait_ms])
+    backup_opts = Keyword.take(opts, [:data_dir, :runtime, :tar_cmd, :save_timeout_ms])
 
     case Backups.create_backup(scope, server_id, "pre-import", backup_opts) do
       {:ok, backup} -> {:ok, backup}
@@ -199,13 +199,7 @@ defmodule Allay.Servers.Import do
       path = Path.join(server.directory, "server.properties")
       raw = if File.exists?(path), do: File.read!(path), else: ""
 
-      updated =
-        raw
-        |> Properties.put_key("enable-rcon", "true")
-        |> Properties.put_key("rcon.port", to_string(server.rcon_port))
-        |> Properties.put_key("rcon.password", server.rcon_password)
-
-      File.write!(path, updated)
+      File.write!(path, Properties.put_rcon(raw, server.rcon_port, server.rcon_password))
     end
   end
 end

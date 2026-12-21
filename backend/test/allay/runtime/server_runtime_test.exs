@@ -1,6 +1,7 @@
 defmodule Allay.Runtime.ServerRuntimeTest do
   use ExUnit.Case, async: false
 
+  alias Allay.Minecraft.Properties
   alias Allay.Runtime.{Event, FakeRcon, ServerRuntime, Spec}
 
   @fake_java Path.expand("../../support/fake_java.sh", __DIR__)
@@ -49,12 +50,61 @@ defmodule Allay.Runtime.ServerRuntimeTest do
     assert is_integer(os_pid)
   end
 
+  test "removes stale session.lock files of a custom level-name", ctx do
+    File.write!(Path.join(ctx.dir, "server.properties"), "level-name=survival\n")
+
+    locks =
+      for world <- ["survival", "survival_nether"] do
+        lock = Path.join([ctx.dir, world, "session.lock"])
+        File.mkdir_p!(Path.dirname(lock))
+        File.write!(lock, "stale")
+        lock
+      end
+
+    start_runtime!(ctx.spec)
+    assert_receive %Event{type: :status, data: %{state: :starting}}, 1_000
+
+    for lock <- locks, do: refute(File.exists?(lock))
+  end
+
+  test "rewrites RCON settings edited by the user before launching", ctx do
+    properties_path = Path.join(ctx.dir, "server.properties")
+    File.write!(properties_path, "enable-rcon=false\nrcon.port=1\nrcon.password=x\nmotd=keep\n")
+
+    start_runtime!(ctx.spec)
+    assert_receive %Event{type: :status, data: %{state: :starting}}, 1_000
+
+    assert Properties.parse(File.read!(properties_path)) == %{
+             "enable-rcon" => "true",
+             "rcon.port" => to_string(ctx.rcon_port),
+             "rcon.password" => "pw",
+             "motd" => "keep"
+           }
+  end
+
   test "startup timeout kills the process and reports crashed", ctx do
     spec = %{ctx.spec | startup_timeout_ms: 300}
     pid = start_runtime!(spec)
 
     assert_receive %Event{type: :status, data: %{state: :crashed, last_error: error}}, 2_000
     assert error =~ "startup"
+    assert %{state: :crashed} = ServerRuntime.status(pid)
+  end
+
+  test "startup output keeps extending the startup timeout", ctx do
+    spec = %{ctx.spec | startup_timeout_ms: 300}
+    pid = start_runtime!(spec, [{"FAKE_BEHAVIOR", "chatty"}])
+
+    refute_receive %Event{type: :status, data: %{state: :crashed}}, 1_000
+    assert %{state: :starting} = ServerRuntime.status(pid)
+  end
+
+  test "the startup deadline caps a server that keeps printing", ctx do
+    spec = %{ctx.spec | startup_timeout_ms: 300, startup_deadline_ms: 800}
+    pid = start_runtime!(spec, [{"FAKE_BEHAVIOR", "chatty"}])
+
+    assert_receive %Event{type: :status, data: %{state: :crashed, last_error: error}}, 2_000
+    assert error =~ "deadline"
     assert %{state: :crashed} = ServerRuntime.status(pid)
   end
 
