@@ -4,7 +4,15 @@ defmodule Allay.Minecraft.Properties do
   legacy key-value endpoints (comments are not preserved — the raw-file
   endpoint is the preservation path); `put_key/3` edits one key in raw
   text, preserving comments and ordering, appending when absent.
+
+  The RCON keys are owned by Allay, not the user: readiness detection and
+  console commands depend on them, so `put_rcon/3` rewrites them from the
+  provisioned credentials and `drop_keys/2` hides them from editors.
   """
+
+  @rcon_keys ["enable-rcon", "rcon.port", "rcon.password"]
+
+  def rcon_keys, do: @rcon_keys
 
   def parse(raw) when is_binary(raw) do
     raw
@@ -35,5 +43,18 @@ defmodule Allay.Minecraft.Properties do
       String.ends_with?(raw, "\n") -> raw <> line <> "\n"
       true -> raw <> "\n" <> line <> "\n"
     end
+  end
+
+  def put_rcon(raw, rcon_port, rcon_password) when is_binary(raw) do
+    raw
+    |> put_key("enable-rcon", "true")
+    |> put_key("rcon.port", to_string(rcon_port))
+    |> put_key("rcon.password", rcon_password)
+  end
+
+  def drop_keys(raw, keys) when is_binary(raw) do
+    Enum.reduce(keys, raw, fn key, acc ->
+      Regex.replace(~r/^#{Regex.escape(key)}=.*(\n|$)/m, acc, "")
+    end)
   end
 end
