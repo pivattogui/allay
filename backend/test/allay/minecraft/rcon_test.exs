@@ -64,23 +64,47 @@ defmodule Allay.Minecraft.RconTest do
       end
     end
 
-    defp loop(socket) do
-      case :gen_tcp.recv(socket, 0, 5_000) do
-        {:ok, data} ->
-          {:ok, %{id: id, type: 2, body: body}, _} = Rcon.decode_packet(data)
-          :gen_tcp.send(socket, Rcon.encode_packet(id, 0, "echo: " <> body))
-          loop(socket)
+    # Mirrors Minecraft: command output above 4096 bytes is split into
+    # several packets with the request id; unknown packet types get an
+    # "Unknown request" reply with their own id.
+    defp loop(socket, buffer \\ "") do
+      case Rcon.decode_packet(buffer) do
+        {:ok, packet, rest} ->
+          reply(socket, packet)
+          loop(socket, rest)
 
-        _ ->
-          :ok
+        :incomplete ->
+          case :gen_tcp.recv(socket, 0, 5_000) do
+            {:ok, data} -> loop(socket, buffer <> data)
+            _ -> :ok
+          end
       end
     end
+
+    defp reply(socket, %{id: id, type: 2, body: "long"}) do
+      for chunk <- [String.duplicate("a", 4096), String.duplicate("b", 4096), "tail"] do
+        :gen_tcp.send(socket, Rcon.encode_packet(id, 0, chunk))
+      end
+    end
+
+    defp reply(socket, %{id: id, type: 2, body: body}),
+      do: :gen_tcp.send(socket, Rcon.encode_packet(id, 0, "echo: " <> body))
+
+    defp reply(socket, %{id: id, type: type}),
+      do: :gen_tcp.send(socket, Rcon.encode_packet(id, 0, "Unknown request #{type}"))
 
     test "connects, authenticates and executes commands", %{port: port} do
       assert {:ok, conn} = Rcon.connect("127.0.0.1", port, "hunter2", timeout: 2_000)
       assert {:ok, "echo: list"} = Rcon.exec(conn, "list")
       assert {:ok, "echo: save-all"} = Rcon.exec(conn, "save-all")
       assert :ok = Rcon.close(conn)
+    end
+
+    test "reassembles output split across several packets", %{port: port} do
+      assert {:ok, conn} = Rcon.connect("127.0.0.1", port, "hunter2", timeout: 2_000)
+      assert {:ok, output} = Rcon.exec(conn, "long")
+      assert output == String.duplicate("a", 4096) <> String.duplicate("b", 4096) <> "tail"
+      assert {:ok, "echo: list"} = Rcon.exec(conn, "list")
     end
 
     test "wrong password is rejected", %{port: port} do
