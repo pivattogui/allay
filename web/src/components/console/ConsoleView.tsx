@@ -1,184 +1,217 @@
-import { ChevronDown, ChevronUp, Send, Wifi, WifiOff } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Send } from 'lucide-react'
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
+import { ReadingsStrip } from '@/components/console/ReadingsStrip'
 import { ServerStateBanner } from '@/components/console/ServerStateBanner'
-import { MetricsChart } from '@/components/MetricsChart'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { Chip } from '@/components/ui/chip'
+import { useNow } from '@/hooks/useNow'
 import { type LogEntry, type ServerMetrics, useWebSocket } from '@/hooks/useWebSocket'
 import { sendCommand as sendCommandApi } from '@/lib/api'
+import { formatClock } from '@/lib/format'
+import { serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
+
+const MAX_LOG_LINES = 500
+const MAX_METRIC_SAMPLES = 60
+/** Level used for commands the operator sent from this console. */
+const OPERATOR_LEVEL = '>'
 
 interface ConsoleViewProps {
   serverId: string
-  serverName: string
   serverState: string
   lastError?: string
+  uptimeSeconds?: number
+  /** When `uptimeSeconds` was read, so the reading keeps counting between polls. */
+  uptimeReadAt: number
 }
 
 // The buffer drops lines from the front, so array positions are not stable keys.
 type KeyedLogEntry = LogEntry & { key: number }
 
-export function ConsoleView({ serverId, serverName: _serverName, serverState, lastError }: ConsoleViewProps) {
+export function ConsoleView({ serverId, serverState, lastError, uptimeSeconds, uptimeReadAt }: ConsoleViewProps) {
+  const navigate = useNavigate()
   const isRunning = serverState === 'running'
   const [logs, setLogs] = useState<KeyedLogEntry[]>([])
   const nextLogKey = useRef(0)
   const [metricsHistory, setMetricsHistory] = useState<ServerMetrics[]>([])
-  const [command, setCommand] = useState('')
-  const [showMetrics, setShowMetrics] = useState(true)
-  const logsEndRef = useRef<HTMLDivElement>(null)
-  const logsContainerRef = useRef<HTMLDivElement>(null)
-  const [autoScroll, setAutoScroll] = useState(true)
+  const now = useNow()
 
-  const handleLog = useCallback((log: LogEntry) => {
+  const appendLog = useCallback((log: LogEntry) => {
     nextLogKey.current += 1
     const keyedLog = { ...log, key: nextLogKey.current }
-    setLogs((prev) => {
-      const newLogs = [...prev, keyedLog]
-      if (newLogs.length > 500) {
-        return newLogs.slice(-500)
-      }
-      return newLogs
-    })
+    setLogs((prev) => [...prev, keyedLog].slice(-MAX_LOG_LINES))
   }, [])
 
   const handleMetrics = useCallback((m: ServerMetrics) => {
-    setMetricsHistory((prev) => {
-      const newHistory = [...prev, m]
-      if (newHistory.length > 60) {
-        return newHistory.slice(-60)
-      }
-      return newHistory
-    })
+    setMetricsHistory((prev) => [...prev, m].slice(-MAX_METRIC_SAMPLES))
   }, [])
 
   const { connected } = useWebSocket({
     serverId,
     channels: ['logs', 'metrics'],
-    onLog: handleLog,
+    onLog: appendLog,
     onMetrics: handleMetrics,
   })
 
-  useEffect(() => {
-    if (autoScroll && logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: 'smooth' })
-    }
-  }, [autoScroll])
+  const uptime =
+    isRunning && uptimeSeconds !== undefined ? uptimeSeconds + Math.max(0, (now - uptimeReadAt) / 1000) : null
+
+  return (
+    <div className="flex min-h-[32rem] flex-1 flex-col gap-4">
+      {isRunning && <ReadingsStrip history={metricsHistory.slice(-30)} uptimeSeconds={uptime} />}
+      <ServerStateBanner
+        serverState={serverState}
+        lastError={lastError}
+        logs={logs}
+        onOpenCrashReport={() => navigate(`${serverPath(serverId, 'files')}?path=crash-reports`)}
+        onRaiseMemory={() => navigate(`${serverPath(serverId, 'settings')}?section=resources`)}
+      />
+      <section
+        aria-label="Console"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-well"
+      >
+        <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-5">
+          <h2 className="text-13 font-medium text-muted">Output</h2>
+          <ConnectionChip serverState={serverState} isConnected={connected} />
+        </div>
+        <LogOutput logs={logs} serverState={serverState} />
+        <CommandBar
+          serverId={serverId}
+          isRunning={isRunning}
+          onSent={(command) =>
+            appendLog({ timestamp: new Date().toISOString(), level: OPERATOR_LEVEL, message: command })
+          }
+        />
+      </section>
+    </div>
+  )
+}
+
+function ConnectionChip({ serverState, isConnected }: { serverState: string; isConnected: boolean }) {
+  if (serverState === 'crashed' || serverState === 'stopped') return <Chip>Process ended</Chip>
+  if (!isConnected) return <Chip tone="bad">Disconnected</Chip>
+  return <Chip tone="ok">Connected</Chip>
+}
+
+const levelStyles: Record<string, { level: string; message: string }> = {
+  ERROR: { level: 'text-bad', message: 'text-bad' },
+  WARN: { level: 'text-text', message: 'text-text' },
+  [OPERATOR_LEVEL]: { level: 'text-text', message: 'font-bold text-text' },
+}
+const defaultLevelStyle = { level: 'text-faint', message: 'text-text-2' }
+
+function LogOutput({ logs, serverState }: { logs: KeyedLogEntry[]; serverState: string }) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isPinnedToBottom = useRef(true)
 
   const handleScroll = () => {
-    if (!logsContainerRef.current) return
-    const { scrollTop, scrollHeight, clientHeight } = logsContainerRef.current
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50
-    setAutoScroll(isAtBottom)
+    const container = containerRef.current
+    if (!container) return
+    isPinnedToBottom.current = container.scrollHeight - container.scrollTop - container.clientHeight < 48
   }
 
-  const sendCommand = async () => {
-    if (!command.trim()) return
+  // Follow new lines only while the reader is already at the bottom.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every new batch of lines
+  useLayoutEffect(() => {
+    const container = containerRef.current
+    if (container && isPinnedToBottom.current) container.scrollTop = container.scrollHeight
+  }, [logs])
 
+  const isIdle = serverState === 'stopped' || serverState === 'stopping'
+  if (logs.length === 0) {
+    return (
+      <div className="flex min-h-40 flex-1 items-center justify-center px-5 font-mono text-13 text-faint">
+        {isIdle ? 'Server is not running' : 'Waiting for logs…'}
+      </div>
+    )
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      onScroll={handleScroll}
+      role="log"
+      aria-live="off"
+      aria-label="Server output"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to focus the region to scroll it
+      tabIndex={0}
+      className="min-h-40 flex-1 overflow-y-auto overscroll-contain px-5 py-3 font-mono text-13 leading-log"
+    >
+      {logs.map((log) => {
+        const style = levelStyles[log.level.toUpperCase()] ?? defaultLevelStyle
+        return (
+          <div key={log.key} className="grid grid-cols-[5.25rem_3.75rem_minmax(0,1fr)]">
+            <span className="text-faint tabular">{formatClock(log.timestamp)}</span>
+            <span className={cn('uppercase', style.level)}>{log.level}</span>
+            <span className={cn('whitespace-pre-wrap break-words', style.message)}>{log.message}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+interface CommandBarProps {
+  serverId: string
+  isRunning: boolean
+  onSent: (command: string) => void
+}
+
+function CommandBar({ serverId, isRunning, onSent }: CommandBarProps) {
+  const [command, setCommand] = useState('')
+  const [isSending, setIsSending] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!isRunning) setCommand('')
+  }, [isRunning])
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    const trimmed = command.trim()
+    if (!trimmed) return
+
+    setIsSending(true)
     try {
-      await sendCommandApi(serverId, command.trim())
+      await sendCommandApi(serverId, trimmed)
+      onSent(trimmed)
       setCommand('')
-    } catch (_err) {}
-  }
-
-  const getLogLevelColor = (level: string) => {
-    switch (level.toLowerCase()) {
-      case 'error':
-        return 'text-red-400'
-      case 'warn':
-        return 'text-yellow-400'
-      case 'info':
-        return 'text-blue-400'
-      default:
-        return 'text-muted-foreground'
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to send command')
+    } finally {
+      setIsSending(false)
+      inputRef.current?.focus()
     }
   }
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Metrics Section */}
-      <div className="flex-shrink-0 border-b border-border">
-        <button
-          type="button"
-          onClick={() => setShowMetrics(!showMetrics)}
-          className="w-full px-6 py-3 flex items-center justify-between text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <span>Server Metrics</span>
-          {showMetrics ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </button>
-        {showMetrics && (
-          <div className="px-6 pb-4">
-            <Card className="bg-card/50">
-              <CardContent className="p-4">
-                <MetricsChart history={metricsHistory} maxPoints={30} isRunning={isRunning} />
-              </CardContent>
-            </Card>
-          </div>
-        )}
-      </div>
-
-      {/* Server State Banner */}
-      <ServerStateBanner serverState={serverState} lastError={lastError} logs={logs} />
-
-      {/* Console Output */}
-      <div className="flex-1 min-h-0 px-6 py-4">
-        <div
-          ref={logsContainerRef}
-          onScroll={handleScroll}
-          className="h-full overflow-y-auto bg-black rounded-lg p-4 console-text text-sm"
-        >
-          {serverState === 'stopped' || serverState === 'stopping' ? (
-            <div className="flex items-center justify-center h-full text-muted-foreground">Server is not running</div>
-          ) : logs.length === 0 ? (
-            <div className="flex items-center justify-center h-full text-muted-foreground">Waiting for logs...</div>
-          ) : (
-            <div className="space-y-0.5">
-              {logs.map((log) => (
-                <div key={log.key} className="flex gap-3 hover:bg-white/5 px-1 -mx-1 rounded">
-                  <span className="text-muted-foreground flex-shrink-0 tabular-nums">
-                    {new Date(log.timestamp).toLocaleTimeString()}
-                  </span>
-                  <span className={cn(getLogLevelColor(log.level), 'flex-shrink-0 uppercase w-12')}>[{log.level}]</span>
-                  <span className="text-gray-200 break-all">{log.message}</span>
-                </div>
-              ))}
-              <div ref={logsEndRef} />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Command Input */}
-      <div className="flex-shrink-0 px-6 pb-4">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {connected ? (
-              <>
-                <Wifi className="h-3.5 w-3.5 text-green-500" />
-                <span>Connected</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5 text-red-500" />
-                <span>Disconnected</span>
-              </>
-            )}
-          </div>
-          <div className="flex-1 flex gap-2">
-            <Input
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendCommand()}
-              placeholder={isRunning ? 'Enter command (e.g., list, say Hello)...' : 'Server is not running'}
-              className="console-text"
-              disabled={!isRunning}
-            />
-            <Button onClick={sendCommand} disabled={!command.trim() || !isRunning}>
-              <Send className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <form
+      onSubmit={handleSubmit}
+      className="flex h-14 shrink-0 items-center gap-3 border-t border-border pr-2.5 pl-5 has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-text"
+    >
+      <span aria-hidden className={cn('font-mono text-14', isRunning ? 'text-text' : 'text-faint')}>
+        &gt;
+      </span>
+      <label htmlFor="console-command" className="sr-only">
+        Command
+      </label>
+      <input
+        ref={inputRef}
+        id="console-command"
+        value={command}
+        onChange={(event) => setCommand(event.target.value)}
+        placeholder={isRunning ? 'Type a command, for example list or say Hello' : 'Start the server to send commands'}
+        disabled={!isRunning}
+        readOnly={isSending}
+        autoComplete="off"
+        spellCheck={false}
+        className="h-full min-w-0 flex-1 bg-transparent font-mono text-14 text-text focus-visible:outline-none disabled:cursor-not-allowed"
+      />
+      <Button type="submit" icon={Send} disabled={!isRunning || !command.trim()} isLoading={isSending}>
+        Send
+      </Button>
+    </form>
   )
 }
