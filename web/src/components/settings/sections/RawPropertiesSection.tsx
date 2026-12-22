@@ -1,11 +1,11 @@
-import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { useRawServerProperties, useUpdateRawServerProperties } from '@/hooks/useServerProperties'
+import { SettingsActions } from '../SettingsControls'
 
 interface RawPropertiesSectionProps {
   serverId: string
@@ -44,34 +44,36 @@ export function RawPropertiesSection({ serverId }: RawPropertiesSectionProps) {
     }
   }
 
-  if (isLoading) return <Skeleton className="h-64 w-full" />
+  if (isLoading) return <Skeleton className="h-80 w-full rounded-card" />
 
   if (error) {
-    return <p className="text-sm text-destructive">Failed to load server.properties.</p>
+    return <ErrorState title="Failed to load server.properties." />
   }
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="flex flex-col gap-4">
       <Label htmlFor="raw-properties">server.properties</Label>
       <Textarea
         id="raw-properties"
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        className="font-mono text-xs min-h-80"
+        className="min-h-96"
+        isMono
         spellCheck={false}
+        wrap="off"
+        aria-describedby="raw-properties-hint"
         placeholder={savedContent === null ? 'The file is created on the first start.' : undefined}
       />
-      <p className="text-xs text-muted-foreground">
+      <p id="raw-properties-hint" className="text-12 text-faint">
         Comments and key order are kept. RCON settings are managed by Allay and are not shown here.
       </p>
-      <div className="flex gap-2">
-        <Button onClick={handleSave} disabled={!hasChanges || updateRaw.isPending}>
-          {updateRaw.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
-        </Button>
-        <Button variant="outline" onClick={() => setContent(savedContent ?? '')} disabled={!hasChanges}>
-          Discard
-        </Button>
-      </div>
+      <SettingsActions
+        hasChanges={hasChanges}
+        isSaving={updateRaw.isPending}
+        onSave={handleSave}
+        onDiscard={() => setContent(savedContent ?? '')}
+        saveLabel="Save"
+      />
     </div>
   )
 }

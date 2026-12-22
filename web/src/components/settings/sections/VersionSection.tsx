@@ -1,26 +1,28 @@
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
+import { ArrowRightLeft, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { useJavaVersions, useRefreshJavaVersions } from '@/hooks/useJavaVersions'
 import { useMinecraftVersions } from '@/hooks/useMinecraftVersions'
 import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfig'
 import { useVersionMigration } from '@/hooks/useVersionMigration'
+import { formatServerType } from '@/lib/format'
 import { isDowngrade } from '@/lib/minecraftVersion'
+import { SettingsGroup } from '../SettingsControls'
 
 interface VersionSectionProps {
   serverId: string
@@ -79,34 +81,28 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
   }
 
   return (
-    <div className="space-y-6 pb-4">
-      {/* Current Version */}
-      <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
-        <div>
-          <span className="text-sm text-muted-foreground">Current Version</span>
-          <div className="flex items-center gap-2 mt-1">
-            <Badge variant="outline" className="capitalize">
-              {config.type}
-            </Badge>
-            <span className="font-medium">{config.version}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Version Migration */}
-      <div className="space-y-4">
-        <Label>Change Server Version</Label>
-
+    <div className="flex flex-col gap-10">
+      <SettingsGroup
+        title="Change Server Version"
+        description={
+          <>
+            Currently{' '}
+            <span className="font-mono text-text-2">
+              {formatServerType(config.type)} {config.version}
+            </span>
+            . A backup is created before the switch.
+          </>
+        }
+      >
         {isRunning && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>Server must be stopped before migrating to a new version</AlertDescription>
-          </Alert>
+          <p className="flex items-center gap-2 rounded-card border border-border bg-raised px-4 py-3 text-13 text-text">
+            <Icon glyph={TriangleAlert} className="text-text-2" />
+            Server must be stopped before migrating to a new version
+          </p>
         )}
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label className="text-sm text-muted-foreground">Server Type</Label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          <Field label="Server Type" htmlFor="migration-type">
             <Select
               value={selectedType}
               onValueChange={(v) => {
@@ -115,7 +111,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
               }}
               disabled={isRunning}
             >
-              <SelectTrigger>
+              <SelectTrigger id="migration-type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -123,12 +119,11 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
                 <SelectItem value="paper">Paper</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
-          <div className="space-y-2">
-            <Label className="text-sm text-muted-foreground">Version</Label>
+          <Field label="Version" htmlFor="migration-version">
             <Select value={selectedVersion} onValueChange={setSelectedVersion} disabled={isRunning || loadingVersions}>
-              <SelectTrigger>
+              <SelectTrigger id="migration-version" isMono>
                 <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
               </SelectTrigger>
               <SelectContent>
@@ -146,41 +141,37 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
                   </SelectItem>
                 ) : (
                   versions.slice(0, 20).map((v) => (
-                    <SelectItem key={v} value={v}>
+                    <SelectItem key={v} value={v} isMono>
                       {v}
                     </SelectItem>
                   ))
                 )}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
         </div>
 
-        <Button
-          onClick={() => setShowMigrationDialog(true)}
-          disabled={!hasVersionChange || !selectedVersion || isRunning}
-        >
-          Migrate Version
-        </Button>
-      </div>
-
-      {/* Java Version */}
-      <div className="space-y-4 pt-4 border-t">
-        <div className="flex items-center justify-between">
-          <Label>Java Runtime</Label>
-          <Button variant="ghost" size="sm" onClick={() => refreshJava.mutate()} disabled={refreshJava.isPending}>
-            {refreshJava.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            <span className="ml-2">Refresh</span>
+        <div>
+          <Button
+            variant="primary"
+            size="lg"
+            icon={ArrowRightLeft}
+            onClick={() => setShowMigrationDialog(true)}
+            disabled={!hasVersionChange || !selectedVersion || isRunning}
+          >
+            Migrate Version
           </Button>
         </div>
+      </SettingsGroup>
 
-        <div className="space-y-2">
+      <SettingsGroup title="Java Runtime" description="Select a detected Java version or enter a custom path">
+        <div className="flex gap-2">
           <Select
             value={selectedJava || '_system'}
             onValueChange={(v) => setSelectedJava(v === '_system' ? '' : v)}
             disabled={loadingJava}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="Java Runtime">
               <SelectValue placeholder={loadingJava ? 'Detecting Java...' : 'System default (java)'} />
             </SelectTrigger>
             <SelectContent>
@@ -193,26 +184,34 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
               ))}
             </SelectContent>
           </Select>
-
-          {selectedJava && (
-            <Input
-              value={selectedJava}
-              onChange={(e) => setSelectedJava(e.target.value)}
-              placeholder="/path/to/java"
-              className="font-mono text-sm"
-            />
-          )}
-
-          <p className="text-xs text-muted-foreground">Select a detected Java version or enter a custom path</p>
+          <Button size="lg" icon={RefreshCw} onClick={() => refreshJava.mutate()} isLoading={refreshJava.isPending}>
+            Refresh
+          </Button>
         </div>
 
-        <Button onClick={handleSaveJava} disabled={!hasJavaChange || updateConfig.isPending}>
-          {updateConfig.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-          Save Java Path
-        </Button>
-      </div>
+        {selectedJava && (
+          <Input
+            value={selectedJava}
+            onChange={(e) => setSelectedJava(e.target.value)}
+            placeholder="/path/to/java"
+            aria-label="Java path"
+            isMono
+          />
+        )}
 
-      {/* Migration Dialog */}
+        <div>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={handleSaveJava}
+            disabled={!hasJavaChange}
+            isLoading={updateConfig.isPending}
+          >
+            Save Java Path
+          </Button>
+        </div>
+      </SettingsGroup>
+
       <Dialog
         open={showMigrationDialog}
         onOpenChange={(open) => {
@@ -221,77 +220,66 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
         }}
       >
         <DialogContent>
-          <DialogHeader>
+          <DialogHeader icon={ArrowRightLeft} tone={isDowngradeSelected ? 'danger' : 'default'}>
             <DialogTitle>Confirm Version Migration</DialogTitle>
             <DialogDescription>
               This will create a backup and then update the server to the new version.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4">
-            <Alert>
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>
-                A backup will be created automatically before migration. You can restore from this backup if anything
-                goes wrong.
-              </AlertDescription>
-            </Alert>
+          <DialogBody className="pl-[3.25rem]">
+            <dl className="grid grid-cols-2 gap-4 rounded-card border border-border bg-well px-4 py-3">
+              <div className="flex flex-col gap-1">
+                <dt className="text-13 text-muted">From</dt>
+                <dd className="font-mono text-14 text-text">
+                  {formatServerType(config.type)} {config.version}
+                </dd>
+              </div>
+              <div className="flex flex-col gap-1">
+                <dt className="text-13 text-muted">To</dt>
+                <dd className="font-mono text-14 text-text">
+                  {formatServerType(selectedType)} {selectedVersion}
+                </dd>
+              </div>
+            </dl>
+
+            <p className="text-13 text-muted">
+              A backup will be created automatically before migration. You can restore from this backup if anything goes
+              wrong.
+            </p>
 
             {isDowngradeSelected && (
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
+              <>
+                <p className="rounded-card border border-bad-border bg-bad-soft px-4 py-3 text-13 text-text">
                   {selectedVersion} is older than {config.version}. Opening a world in an older version can corrupt it
                   permanently. Restore the automatic backup if the server fails to load the world.
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {isDowngradeSelected && (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="acknowledge-downgrade"
-                  checked={isDowngradeAcknowledged}
-                  onCheckedChange={(checked) => setIsDowngradeAcknowledged(checked === true)}
-                />
-                <Label htmlFor="acknowledge-downgrade" className="text-sm">
-                  I understand the world may be corrupted
-                </Label>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-muted-foreground">From:</span>
-                <p className="font-medium capitalize">
-                  {config.type} {config.version}
                 </p>
-              </div>
-              <div>
-                <span className="text-muted-foreground">To:</span>
-                <p className="font-medium capitalize">
-                  {selectedType} {selectedVersion}
-                </p>
-              </div>
-            </div>
-          </div>
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id="acknowledge-downgrade"
+                    checked={isDowngradeAcknowledged}
+                    onCheckedChange={(checked) => setIsDowngradeAcknowledged(checked === true)}
+                  />
+                  <Label htmlFor="acknowledge-downgrade" className="text-14 font-normal">
+                    I understand the world may be corrupted
+                  </Label>
+                </div>
+              </>
+            )}
+          </DialogBody>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowMigrationDialog(false)}>
+            <Button variant="ghost" size="lg" onClick={() => setShowMigrationDialog(false)}>
               Cancel
             </Button>
             <Button
+              variant={isDowngradeSelected ? 'danger' : 'primary'}
+              size="lg"
               onClick={handleMigrate}
-              disabled={migrate.isPending || (isDowngradeSelected && !isDowngradeAcknowledged)}
+              disabled={isDowngradeSelected && !isDowngradeAcknowledged}
+              isLoading={migrate.isPending}
             >
-              {migrate.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Migrating...
-                </>
-              ) : (
-                'Migrate Now'
-              )}
+              {migrate.isPending ? 'Migrating...' : 'Migrate Now'}
             </Button>
           </DialogFooter>
         </DialogContent>
