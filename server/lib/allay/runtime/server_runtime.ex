@@ -201,10 +201,12 @@ defmodule Allay.Runtime.ServerRuntime do
   def terminate(_reason, %{os_pid: os_pid} = state) when is_integer(os_pid) do
     # Closing the Port does not kill its child, so the GenServer must reap the
     # OS process itself. SIGTERM lets the JVM run its shutdown hook (Minecraft
-    # saves and stops); escalate to SIGKILL if it outlives term_timeout_ms.
+    # saves and stops). It gets the same budget as a panel Stop, because this
+    # is how every running server goes down when Allay itself shuts down;
+    # escalate to SIGKILL if it outlives stop_timeout_ms.
     signal(os_pid, "-TERM")
 
-    unless wait_for_exit(os_pid, state.spec.term_timeout_ms) do
+    unless wait_for_exit(os_pid, state.spec.stop_timeout_ms) do
       signal(os_pid, "-KILL")
     end
 

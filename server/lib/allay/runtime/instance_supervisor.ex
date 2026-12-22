@@ -39,7 +39,9 @@ defmodule Allay.Runtime.InstanceSupervisor do
       Supervisor.child_spec(
         {ServerRuntime, spec: spec, env: env, name: Runtime.runtime_via(spec.server_id)},
         id: ServerRuntime,
-        shutdown: 40_000
+        # Must outlast the SIGTERM wait in ServerRuntime.terminate/2, or the
+        # supervisor kills the runtime before it can reap the JVM.
+        shutdown: spec.stop_timeout_ms + 10_000
       ),
       {LogWatcher,
        server_id: spec.server_id,
