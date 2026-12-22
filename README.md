@@ -16,6 +16,7 @@
     <a href="#features">Features</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#configuration">Configuration</a> ·
+    <a href="docs/guide/README.md">User guide</a> ·
     <a href="#how-it-works">How it works</a> ·
     <a href="#development">Development</a>
   </p>
@@ -44,6 +45,8 @@ Create a server, accept the Minecraft EULA, press **Start**, and connect your ga
 
 > [!TIP]
 > The image ships Temurin 21 and 25, and Allay checks which Java a Minecraft version requires before it provisions anything. You don't need Java on the host.
+
+The [user guide](docs/guide/README.md) covers the rest: your first server, importing a world from another host, backups, upgrading and troubleshooting.
 
 ## Features
 
@@ -97,6 +100,7 @@ curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example 
 | `ALLAY_ORIGIN` | empty | Public URL, needed only behind a TLS-terminating reverse proxy (e.g. `https://allay.example`). |
 | `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | TCP port range published for Minecraft servers. |
 | `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone for scheduled restarts. |
+| `ALLAY_TRUST_PROXY_HEADERS` | `false` | Trust `X-Real-IP` for sign-in throttling. Enable only when Allay is reachable solely through a trusted proxy. |
 
 > [!NOTE]
 > PostgreSQL holds accounts, server settings and schedules; Minecraft backups don't include it. Back up the `postgres_data` volume separately if you need that state.
@@ -187,6 +191,7 @@ allay/
 ├── web/              React app, served by Phoenix in production
 ├── Dockerfile        Single release image: web build, Phoenix release and Java
 ├── compose.yaml      Self-hosted installation
+├── docs/guide/       User guide
 └── compose.dev.yaml  PostgreSQL for local development
 ```
 
