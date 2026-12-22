@@ -1,13 +1,17 @@
-import { CheckCircle2, Loader2, Lock, User } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Lock, User } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AuthError, AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { setupAdmin } from '@/lib/api'
+import { Field } from '@/components/ui/label'
+import { login as loginApi, setupAdmin } from '@/lib/api'
 import { useAuthStore } from '@/stores'
 
 export function SetupPage() {
+  const navigate = useNavigate()
   const setSetupRequired = useAuthStore((s) => s.setSetupRequired)
+  const login = useAuthStore((s) => s.login)
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -15,7 +19,7 @@ export function SetupPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
 
@@ -43,120 +47,88 @@ export function SetupPage() {
 
     try {
       await setupAdmin(username, password)
+      // The setup endpoint creates the account but opens no session, so sign in
+      // with the same credentials and land on the empty server list.
+      const { token } = await loginApi(username, password)
+      login(token)
       setSetupRequired(false)
+      navigate('/servers', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Connection error')
-    } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4 grid-background">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <img src="/allay-icon.svg" alt="Allay" className="h-16 w-16 mb-4" />
-          <h1 className="text-2xl font-semibold text-foreground tracking-wide">Allay</h1>
-          <p className="text-sm text-muted-foreground mt-1">Initial Setup</p>
-        </div>
+    <AuthLayout
+      title="Create the admin account"
+      description="This account signs in to Allay and manages every server on this host."
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {error && <AuthError>{error}</AuthError>}
 
-        <Card className="border-border">
-          <CardHeader className="text-center pb-4">
-            <CardTitle className="text-xl">Create Admin Account</CardTitle>
-            <CardDescription>Set up your administrator credentials to get started</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md border border-destructive/20">
-                  {error}
-                </div>
-              )}
+        <Field
+          label="Username"
+          htmlFor="username"
+          hint="3 to 32 characters: letters, numbers, dot, underscore, hyphen"
+          hintId="username-hint"
+        >
+          <Input
+            id="username"
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            leadingIcon={User}
+            fieldSize="lg"
+            aria-describedby="username-hint"
+            required
+            minLength={3}
+            maxLength={32}
+            pattern="[a-zA-Z0-9_.\-]+"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            disabled={loading}
+          />
+        </Field>
 
-              <div className="space-y-2">
-                <label htmlFor="username" className="text-sm font-medium text-foreground">
-                  Username
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="username"
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="pl-10"
-                    placeholder="Choose a username"
-                    required
-                    minLength={3}
-                    maxLength={32}
-                    pattern="[a-zA-Z0-9_.\-]+"
-                    autoComplete="username"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
+        <Field label="Password" htmlFor="password" hint="8 to 72 characters" hintId="password-hint">
+          <Input
+            id="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            leadingIcon={Lock}
+            fieldSize="lg"
+            aria-describedby="password-hint"
+            required
+            minLength={8}
+            maxLength={72}
+            autoComplete="new-password"
+            disabled={loading}
+          />
+        </Field>
 
-              <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium text-foreground">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10"
-                    placeholder="Create a password"
-                    required
-                    minLength={8}
-                    maxLength={72}
-                    autoComplete="new-password"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
+        <Field label="Confirm password" htmlFor="confirmPassword">
+          <Input
+            id="confirmPassword"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            leadingIcon={Check}
+            fieldSize="lg"
+            required
+            autoComplete="new-password"
+            disabled={loading}
+          />
+        </Field>
 
-              <div className="space-y-2">
-                <label htmlFor="confirmPassword" className="text-sm font-medium text-foreground">
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <CheckCircle2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pl-10"
-                    placeholder="Confirm your password"
-                    required
-                    autoComplete="new-password"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
+        <Button type="submit" variant="primary" size="xl" className="mt-1 w-full" isLoading={loading}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </Button>
 
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating account...
-                  </>
-                ) : (
-                  'Create Account'
-                )}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          This will be your admin account for managing servers
-        </p>
-      </div>
-    </div>
+        <p className="text-13 text-muted">Next, you create your first server.</p>
+      </form>
+    </AuthLayout>
   )
 }

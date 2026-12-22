@@ -1,29 +1,28 @@
-import { ArrowLeft, Home } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Page, pageGutter } from '@/components/layout/Page'
+import { Lattice } from '@/components/texture/Lattice'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
+const NOT_FOUND_LATTICE_SEED = 404
 
 export function NotFoundPage() {
-  const navigate = useNavigate()
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="text-center">
-        <div className="text-8xl font-bold text-muted-foreground/20 mb-4">404</div>
-        <h1 className="text-2xl font-semibold text-foreground mb-2">Page not found</h1>
-        <p className="text-muted-foreground mb-6 max-w-md">
-          The page you're looking for doesn't exist or has been moved.
+    <Page hasHeaderTexture={false} className="h-full">
+      <Lattice variant="field" seed={NOT_FOUND_LATTICE_SEED} className="inset-0 -z-10" />
+      <section className={cn('flex flex-col items-start gap-6 pt-32 pb-24', pageGutter)}>
+        <p aria-hidden className="font-mono text-96 text-border-strong">
+          404
         </p>
-        <div className="flex items-center justify-center gap-3">
-          <Button variant="outline" onClick={() => navigate(-1)}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Go Back
-          </Button>
-          <Button onClick={() => navigate('/servers')}>
-            <Home className="h-4 w-4 mr-2" />
-            Home
-          </Button>
+        <div className="flex flex-col gap-3">
+          <h1 className="text-28 font-medium text-text">Nothing at this address</h1>
+          <p className="text-16 text-muted">The server may have been deleted, or the link is out of date.</p>
         </div>
-      </div>
-    </div>
+        <Button asChild size="xl" icon={ArrowLeft}>
+          <Link to="/servers">Back to servers</Link>
+        </Button>
+      </section>
+    </Page>
   )
 }
