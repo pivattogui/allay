@@ -1,0 +1,30 @@
+# Docker images are not tracked: the build images are pinned through ARGs that
+# must match .tool-versions (CI enforces it), and a PostgreSQL major bump in
+# compose.yaml would make existing data volumes unreadable.
+version: 2
+updates:
+  - package-ecosystem: mix
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      mix-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
