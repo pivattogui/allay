@@ -234,6 +234,19 @@ defmodule AllayWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :invalid_server_source}) do
+    error(conn, :bad_request, "Invalid server source", "INVALID_SOURCE")
+  end
+
+  def call(conn, {:error, {:world_layout_failed, _reason}}) do
+    error(
+      conn,
+      :internal_server_error,
+      "Failed to move the world to the Vanilla layout",
+      "WORLD_LAYOUT_FAILED"
+    )
+  end
+
   def call(conn, {:error, :fetch_versions_failed}) do
     error(conn, :internal_server_error, "Failed to fetch versions", "FETCH_VERSIONS_FAILED")
   end

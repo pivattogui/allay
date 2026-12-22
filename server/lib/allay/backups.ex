@@ -24,6 +24,7 @@ defmodule Allay.Backups do
   alias Allay.Runtime.Event
   alias Allay.Servers
   alias Allay.Servers.OperationLock
+  alias Allay.Servers.WorldLayout
 
   @default_save_timeout_ms 120_000
   @default_max_backups 10
@@ -120,7 +121,9 @@ defmodule Allay.Backups do
         filename: filename,
         size_bytes: 0,
         type: type,
-        status: "pending"
+        status: "pending",
+        server_type: server.type,
+        server_version: server.version
       })
 
     case run_tar(server, archive_path, opts) do
@@ -277,6 +280,48 @@ defmodule Allay.Backups do
     end
   end
 
+  @doc """
+  Lists completed backups of every server, newest first, with the server
+  preloaded: the archives a new server can be created from.
+  """
+  def list_completed_backups(%Scope{}) do
+    Repo.all(
+      from b in Backup,
+        where: b.status == "completed",
+        order_by: [desc: b.inserted_at],
+        preload: [:server]
+    )
+  end
+
+  @doc """
+  Resolves a completed backup of any server for seeding a new server.
+  Returns `{:ok, backup, path}`, `{:error, :backup_not_found}`, or
+  `{:error, :backup_file_not_found}`.
+
+  No operation lock is taken on the source server: extraction only reads the
+  archive, and holding the lock for minutes would block that server's own
+  start and stop. If retention deletes the file mid-read, the open handle
+  keeps it readable; if it is gone before, the caller fails cleanly.
+  """
+  def fetch_completed_backup(%Scope{}, backup_id, opts \\ []) do
+    with {:ok, uuid} <- cast_backup_id(backup_id),
+         %Backup{status: "completed"} = backup <- Repo.get(Backup, uuid),
+         path = archive_path(backup, opts),
+         :ok <- ensure_file_exists(path) do
+      {:ok, backup, path}
+    else
+      {:error, :backup_file_not_found} -> {:error, :backup_file_not_found}
+      _missing_or_incomplete -> {:error, :backup_not_found}
+    end
+  end
+
+  defp cast_backup_id(backup_id) do
+    case Ecto.UUID.cast(backup_id) do
+      {:ok, uuid} -> {:ok, uuid}
+      :error -> {:error, :backup_not_found}
+    end
+  end
+
   defp ensure_not_running(runtime, server_id) do
     if runtime.status(server_id).state in [:running, :starting],
       do: {:error, :server_running},
@@ -300,8 +345,7 @@ defmodule Allay.Backups do
       case System.cmd("tar", ["-xzf", archive_path, "-C", parent], stderr_to_stdout: true) do
         {_output, 0} ->
           reseed_jar(pre_restore, directory)
-          File.rm_rf(pre_restore)
-          :ok
+          finish_restore(server, pre_restore)
 
         {output, _code} ->
           rollback(directory, pre_restore)
@@ -313,6 +357,25 @@ defmodule Allay.Backups do
         {:error, {:restore_failed, Exception.message(error)}}
     end
   end
+
+  # A backup taken before a Paper → Vanilla migration still holds the Paper
+  # layout; restoring it as-is would make the Nether and the End look reset.
+  defp finish_restore(server, pre_restore) do
+    case fit_world_layout(server) do
+      :ok ->
+        File.rm_rf(pre_restore)
+        :ok
+
+      {:error, reason} ->
+        rollback(server.directory, pre_restore)
+        {:error, {:restore_failed, reason}}
+    end
+  end
+
+  defp fit_world_layout(%{type: "vanilla", directory: directory}),
+    do: WorldLayout.to_vanilla(directory)
+
+  defp fit_world_layout(_server), do: :ok
 
   defp reseed_jar(pre_restore, directory) do
     jar = Path.join(pre_restore, "server.jar")

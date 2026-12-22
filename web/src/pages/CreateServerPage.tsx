@@ -1,6 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import { type ArchivePreset, ArchiveSourcePicker } from '@/components/create-server/ArchiveSourcePicker'
+import { BackupSourcePicker } from '@/components/create-server/BackupSourcePicker'
+import { GameplayFields } from '@/components/create-server/GameplayFields'
+import { WorldGenerationFields } from '@/components/create-server/WorldGenerationFields'
 import { Page, PageHeader, pageGutter } from '@/components/layout/Page'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -9,18 +13,37 @@ import { Field, Label } from '@/components/ui/label'
 import { RadioCard } from '@/components/ui/radio-card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCompletedBackups } from '@/hooks/useBackups'
+import { useAnalyzeImportForNewServer } from '@/hooks/useImport'
 import { useMinecraftVersions } from '@/hooks/useMinecraftVersions'
 import { useCreateServer } from '@/hooks/useServerActions'
 import { useServers } from '@/hooks/useServers'
 import { maxServerRamMb, SERVER_RAM_LIMIT_MB } from '@/hooks/useSystemInfo'
-import { fetchSystemInfo, fetchSystemServerTypes } from '@/lib/api'
+import { fetchSystemInfo, fetchSystemServerTypes, type ImportAnalysis, type ServerSource, startServer } from '@/lib/api'
 import { formatServerType } from '@/lib/format'
+import {
+  DEFAULT_WORLD_GENERATION,
+  defaultGameplay,
+  type GameplaySettings,
+  gameplayError,
+  toInitialProperties,
+} from '@/lib/initialProperties'
+import { isDowngrade } from '@/lib/minecraftVersion'
 import { serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
+import type { SourceBackup } from '@/types/server'
 
 interface ServerType {
   id: string
   name: string
+}
+
+type SourceKind = ServerSource['kind']
+
+interface ArchiveUpload {
+  fileName: string | null
+  progress: number | null
+  analysis: ImportAnalysis | null
 }
 
 // The API lists types by id and name only; the one-line pitch is UI copy.
@@ -29,9 +52,19 @@ const serverTypeDescriptions: Record<string, string> = {
   vanilla: 'The official server, unmodified',
 }
 
+const sourceOptions: { value: SourceKind; title: string; description: string }[] = [
+  { value: 'blank', title: 'New world', description: 'Generated on the first start' },
+  { value: 'backup', title: 'From a backup', description: 'Restore an Allay backup' },
+  { value: 'import', title: 'Upload an archive', description: 'A .zip or .tar.gz from another host' },
+]
+
+const NAME_MAX_LENGTH = 50
+const EMPTY_UPLOAD: ArchiveUpload = { fileName: null, progress: null, analysis: null }
+
 export function CreateServerPage() {
   const navigate = useNavigate()
   const createServerMutation = useCreateServer()
+  const analyzeArchiveMutation = useAnalyzeImportForNewServer()
   const { data: existingServers } = useServers()
 
   const [name, setName] = useState('')
@@ -41,9 +74,21 @@ export function CreateServerPage() {
   const [ramMin, setRamMin] = useState('1024')
   const [ramMax, setRamMax] = useState('2048')
 
+  const [sourceKind, setSourceKind] = useState<SourceKind>('blank')
+  const [sourceBackup, setSourceBackup] = useState<SourceBackup | null>(null)
+  const [archiveUpload, setArchiveUpload] = useState<ArchiveUpload>(EMPTY_UPLOAD)
+  const [archivePreset, setArchivePreset] = useState<ArchivePreset>('all-except-jars')
+
+  const [worldGeneration, setWorldGeneration] = useState(DEFAULT_WORLD_GENERATION)
+  const [gameplay, setGameplay] = useState<GameplaySettings>(() => defaultGameplay(''))
+  // null follows the chosen version's default, which changed in 26.3.
+  const [whiteListChoice, setWhiteListChoice] = useState<boolean | null>(null)
+
   const [portRange, setPortRange] = useState({ min: 25565, max: 25575 })
   const [ramLimit, setRamLimit] = useState(SERVER_RAM_LIMIT_MB)
   const [isEulaAccepted, setIsEulaAccepted] = useState(false)
+  const [isDowngradeConfirmed, setIsDowngradeConfirmed] = useState(false)
+  const [shouldStartAfterCreate, setShouldStartAfterCreate] = useState(false)
 
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
   const [loadingTypes, setLoadingTypes] = useState(true)
@@ -51,13 +96,55 @@ export function CreateServerPage() {
   const [isSystemInfoLoaded, setIsSystemInfoLoaded] = useState(false)
 
   const loading = createServerMutation.isPending
+  const isUploading = archiveUpload.progress !== null
 
   const { data: availableVersions = [], isLoading: loadingVersions } = useMinecraftVersions(type)
   const version = pickedVersion || availableVersions[0] || ''
 
+  const { data: completedBackups, isLoading: loadingBackups } = useCompletedBackups(sourceKind === 'backup')
+
+  const sourceVersion = sourceKind === 'backup' ? sourceBackup?.serverVersion : null
+  const isOlderThanSource = !!sourceVersion && !!version && isDowngrade(sourceVersion, version)
+  const effectiveGameplay = { ...gameplay, whiteList: whiteListChoice ?? defaultGameplay(version).whiteList }
+
   const selectType = (nextType: string) => {
     setType(nextType)
     setPickedVersion('')
+  }
+
+  const selectSourceKind = (nextKind: string) => {
+    setSourceKind(nextKind as SourceKind)
+    setIsDowngradeConfirmed(false)
+  }
+
+  const selectBackup = (backup: SourceBackup) => {
+    setSourceBackup(backup)
+    setIsDowngradeConfirmed(false)
+    if (backup.serverType && serverTypes.some((serverType) => serverType.id === backup.serverType)) {
+      setType(backup.serverType)
+      setPickedVersion(backup.serverVersion ?? '')
+    }
+    if (!name.trim()) setName(`${backup.serverName} copy`.slice(0, NAME_MAX_LENGTH))
+  }
+
+  const uploadArchive = async (file: File) => {
+    setArchiveUpload({ fileName: file.name, progress: 0, analysis: null })
+    try {
+      const analysis = await analyzeArchiveMutation.mutateAsync({
+        file,
+        onProgress: (progress) => setArchiveUpload((current) => ({ ...current, progress })),
+      })
+      setArchiveUpload({ fileName: file.name, progress: null, analysis })
+      setArchivePreset(analysis.suggestedPreset ?? 'all-except-jars')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Upload failed')
+      setArchiveUpload(EMPTY_UPLOAD)
+    }
+  }
+
+  const changeGameplay = (next: GameplaySettings) => {
+    if (next.whiteList !== effectiveGameplay.whiteList) setWhiteListChoice(next.whiteList)
+    setGameplay(next)
   }
 
   useEffect(() => {
@@ -102,6 +189,21 @@ export function CreateServerPage() {
     fetchTypes()
   }, [])
 
+  const buildSource = (): ServerSource | string => {
+    if (sourceKind === 'backup') {
+      return sourceBackup ? { kind: 'backup', backupId: sourceBackup.id } : 'Select the backup to start from'
+    }
+    if (sourceKind === 'import') {
+      if (!archiveUpload.analysis) return 'Upload the archive to start from'
+      return {
+        kind: 'import',
+        importId: archiveUpload.analysis.importId,
+        selection: { preset: archivePreset, include: [], exclude: [] },
+      }
+    }
+    return { kind: 'blank' }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
 
@@ -110,8 +212,19 @@ export function CreateServerPage() {
       return
     }
 
+    const source = buildSource()
+    if (typeof source === 'string') {
+      toast.error(source)
+      return
+    }
+
     if (!version) {
       toast.error('Please select a version')
+      return
+    }
+
+    if (isOlderThanSource && !isDowngradeConfirmed) {
+      toast.error(`Confirm creating the server on a version older than the backup's ${sourceVersion}`)
       return
     }
 
@@ -133,6 +246,13 @@ export function CreateServerPage() {
       return
     }
 
+    const isBlankWorld = source.kind === 'blank'
+    const settingsError = isBlankWorld ? gameplayError(effectiveGameplay) : null
+    if (settingsError) {
+      toast.error(settingsError)
+      return
+    }
+
     if (!isEulaAccepted) {
       toast.error('Accept the Minecraft EULA to create a server')
       return
@@ -147,8 +267,12 @@ export function CreateServerPage() {
         ramMinMb: ramMinNum,
         ramMaxMb: ramMaxNum,
         eulaAccepted: isEulaAccepted,
+        source,
+        properties: isBlankWorld ? toInitialProperties(worldGeneration, effectiveGameplay, version) : undefined,
+        confirmDowngrade: isOlderThanSource && isDowngradeConfirmed,
       })
       toast.success('Server created successfully')
+      if (shouldStartAfterCreate) await startCreatedServer(created.id)
       navigate(serverPath(created.id))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to create server')
@@ -167,6 +291,47 @@ export function CreateServerPage() {
         className="pb-7"
       />
       <form onSubmit={handleSubmit} className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-7 pb-16', pageGutter)}>
+        <FormSection title="Start from">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Where the server starts from</legend>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
+              {sourceOptions.map((option) => (
+                <RadioCard
+                  key={option.value}
+                  name="source"
+                  value={option.value}
+                  checked={sourceKind === option.value}
+                  onSelect={selectSourceKind}
+                  title={option.title}
+                  description={option.description}
+                  disabled={loading || isUploading}
+                />
+              ))}
+            </div>
+          </fieldset>
+          {sourceKind === 'backup' && (
+            <BackupSourcePicker
+              backups={completedBackups}
+              isLoading={loadingBackups}
+              selectedBackupId={sourceBackup?.id ?? ''}
+              onSelect={selectBackup}
+              disabled={loading}
+            />
+          )}
+          {sourceKind === 'import' && (
+            <ArchiveSourcePicker
+              analysis={archiveUpload.analysis}
+              fileName={archiveUpload.fileName}
+              uploadProgress={archiveUpload.progress}
+              preset={archivePreset}
+              onPresetChange={setArchivePreset}
+              onFileSelected={uploadArchive}
+              onReplaceFile={() => setArchiveUpload(EMPTY_UPLOAD)}
+              disabled={loading}
+            />
+          )}
+        </FormSection>
+
         <FormSection title="Identity">
           <Field
             label="Name"
@@ -179,6 +344,7 @@ export function CreateServerPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="My Minecraft Server"
+              maxLength={NAME_MAX_LENGTH}
               aria-describedby="name-hint"
               required
               disabled={loading}
@@ -209,7 +375,7 @@ export function CreateServerPage() {
           <Field
             label="Version"
             htmlFor="version"
-            hint={type ? `Latest ${formatServerType(type)} build listed first.` : undefined}
+            hint={versionHint(sourceKind, sourceBackup, type)}
             hintId="version-hint"
           >
             <Select
@@ -230,6 +396,21 @@ export function CreateServerPage() {
               </SelectContent>
             </Select>
           </Field>
+          {isOlderThanSource && (
+            <div className="flex items-start gap-3 rounded-card border border-border bg-well px-4 py-3">
+              <Checkbox
+                id="confirm-downgrade"
+                checked={isDowngradeConfirmed}
+                onCheckedChange={(checked) => setIsDowngradeConfirmed(checked === true)}
+                disabled={loading}
+                className="mt-px"
+              />
+              <Label htmlFor="confirm-downgrade" className="text-14 font-normal leading-[1.5] text-text-2">
+                The backup was saved with {sourceVersion}. Opening a world in an older version can corrupt it; create
+                the server on <span className="font-mono text-13">{version}</span> anyway.
+              </Label>
+            </div>
+          )}
         </FormSection>
 
         <FormSection title="Resources">
@@ -292,36 +473,85 @@ export function CreateServerPage() {
           </div>
         </FormSection>
 
+        {sourceKind === 'blank' && (
+          <>
+            <FormSection title="World" description="Used once, when the server generates the world on its first start.">
+              <WorldGenerationFields
+                settings={worldGeneration}
+                onChange={setWorldGeneration}
+                version={version}
+                disabled={loading}
+              />
+            </FormSection>
+            <FormSection title="Gameplay" description="You can change these later in Settings.">
+              <GameplayFields
+                settings={effectiveGameplay}
+                onChange={changeGameplay}
+                version={version}
+                disabled={loading}
+              />
+            </FormSection>
+          </>
+        )}
+
         <div className="mt-5 flex flex-col gap-10 border-t border-border pt-[2.125rem]">
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="eula"
-              checked={isEulaAccepted}
-              onCheckedChange={(checked) => setIsEulaAccepted(checked === true)}
-              disabled={loading}
-              className="mt-px"
-            />
-            <Label htmlFor="eula" className="text-14 font-normal leading-[1.5] text-text-2">
-              I accept the{' '}
-              <a
-                href="https://aka.ms/MinecraftEULA"
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xs text-text underline underline-offset-2 hover:text-text-2"
-              >
-                Minecraft End User License Agreement
-              </a>
-              . Allay writes <code className="font-mono text-13">eula=true</code> to the server on my behalf.
-            </Label>
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="eula"
+                checked={isEulaAccepted}
+                onCheckedChange={(checked) => setIsEulaAccepted(checked === true)}
+                disabled={loading}
+                className="mt-px"
+              />
+              <Label htmlFor="eula" className="text-14 font-normal leading-[1.5] text-text-2">
+                I accept the{' '}
+                <a
+                  href="https://aka.ms/MinecraftEULA"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xs text-text underline underline-offset-2 hover:text-text-2"
+                >
+                  Minecraft End User License Agreement
+                </a>
+                . Allay writes <code className="font-mono text-13">eula=true</code> to the server on my behalf.
+              </Label>
+            </div>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="start-after-create"
+                checked={shouldStartAfterCreate}
+                onCheckedChange={(checked) => setShouldStartAfterCreate(checked === true)}
+                disabled={loading}
+                className="mt-px"
+              />
+              <Label htmlFor="start-after-create" className="text-14 font-normal leading-[1.5] text-text-2">
+                Start the server once it is created
+              </Label>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button type="submit" variant="primary" size="xl" isLoading={loading} className="px-7">
-              {loading ? 'Creating…' : 'Create server'}
-            </Button>
-            <Button asChild variant="ghost" size="xl">
-              <Link to="/servers">Cancel</Link>
-            </Button>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Button
+                type="submit"
+                variant="primary"
+                size="xl"
+                isLoading={loading}
+                disabled={isUploading}
+                className="px-7"
+              >
+                {loading ? 'Creating…' : 'Create server'}
+              </Button>
+              <Button asChild variant="ghost" size="xl">
+                <Link to="/servers">Cancel</Link>
+              </Button>
+            </div>
+            {loading && sourceKind !== 'blank' && (
+              <p className="text-13 text-muted" aria-live="polite">
+                Copying the world can take a few minutes for large backups. Keep this page open.
+              </p>
+            )}
           </div>
         </div>
       </form>
@@ -329,10 +559,29 @@ export function CreateServerPage() {
   )
 }
 
-function FormSection({ title, children }: { title: string; children: ReactNode }) {
+async function startCreatedServer(serverId: string) {
+  try {
+    await startServer(serverId)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown error'
+    toast.error(`The server was created but did not start: ${reason}`)
+  }
+}
+
+function versionHint(sourceKind: SourceKind, sourceBackup: SourceBackup | null, type: string): string | undefined {
+  if (sourceKind === 'import') return "Pick the version the archive's world was saved with, or a newer one."
+  if (sourceKind === 'backup' && sourceBackup && !sourceBackup.serverVersion)
+    return 'This backup predates version tracking. Pick the version its world was saved with, or a newer one.'
+  return type ? `Latest ${formatServerType(type)} build listed first.` : undefined
+}
+
+function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
-      <h2 className="border-b border-border pb-3 text-18 font-medium text-text">{title}</h2>
+      <div className="flex flex-col gap-1 border-b border-border pb-3">
+        <h2 className="text-18 font-medium text-text">{title}</h2>
+        {description && <p className="text-13 text-muted">{description}</p>}
+      </div>
       {children}
     </section>
   )

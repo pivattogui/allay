@@ -29,6 +29,18 @@ defmodule AllayWeb.BackupController do
     end
   end
 
+  @doc "Completed backups of every server, for creating a server from one."
+  def completed(conn, _params) do
+    scope = conn.assigns.current_scope
+
+    backups =
+      scope
+      |> Backups.list_completed_backups()
+      |> Enum.map(&Map.put(BackupJSON.backup(&1), :serverName, &1.server.name))
+
+    json(conn, %{backups: backups})
+  end
+
   def create(conn, %{"serverId" => server_id}) do
     scope = conn.assigns.current_scope
 

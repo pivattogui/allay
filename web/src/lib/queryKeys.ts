@@ -11,6 +11,10 @@ export const authKeys = {
   me: ['auth', 'me'] as const,
 }
 
+export const backupKeys = {
+  completed: ['backups', 'completed'] as const,
+}
+
 export const systemKeys = {
   info: ['system', 'info'] as const,
 }
