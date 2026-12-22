@@ -1,46 +1,99 @@
-import { Slot } from '@radix-ui/react-slot'
+import { Slot, Slottable } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
-import * as React from 'react'
+import { LoaderCircle, type LucideIcon } from 'lucide-react'
+import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
+import { Icon } from './icon'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  [
+    'relative inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control border',
+    'text-14 font-medium leading-none transition-colors duration-fast',
+    'disabled:cursor-not-allowed aria-busy:cursor-progress',
+  ],
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+        primary: [
+          'border-text bg-text text-black hover:border-text-2 hover:bg-text-2 active:border-muted active:bg-muted',
+          'disabled:border-border disabled:bg-panel disabled:text-faint',
+        ],
+        secondary: [
+          'border-border-strong bg-panel text-text hover:bg-hover active:bg-raised',
+          'disabled:border-border disabled:bg-panel disabled:text-faint',
+        ],
+        ghost: [
+          'border-transparent text-text-2 hover:bg-hover hover:text-text active:bg-raised',
+          'disabled:bg-transparent disabled:text-faint',
+        ],
+        danger: [
+          'border-bad bg-bad text-on-bad hover:border-bad/85 hover:bg-bad/85 active:bg-bad/70',
+          'disabled:border-border disabled:bg-panel disabled:text-faint',
+        ],
+        'danger-ghost': [
+          'border-transparent text-bad hover:bg-bad-soft active:bg-bad-soft/70',
+          'disabled:bg-transparent disabled:text-faint',
+        ],
       },
       size: {
-        default: 'h-10 px-4 py-2',
-        sm: 'h-9 rounded-md px-3',
-        lg: 'h-11 rounded-md px-8',
-        icon: 'h-10 w-10',
+        md: 'h-8 px-3',
+        lg: 'h-9 px-4',
+        xl: 'h-10 px-5',
+        icon: 'size-8 px-0',
       },
     },
     defaultVariants: {
-      variant: 'default',
-      size: 'default',
+      variant: 'secondary',
+      size: 'md',
     },
   },
 )
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+// An icon sits closer to the edge than text does: 2px less padding on that side.
+const leadingIconPadding = {
+  md: 'pl-2.5',
+  lg: 'pl-3.5',
+  xl: 'pl-[1.125rem]',
+  icon: '',
+} as const
+
+export interface ButtonProps extends ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  icon?: LucideIcon
+  isLoading?: boolean
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button'
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
-  },
-)
-Button.displayName = 'Button'
+export function Button({
+  className,
+  variant,
+  size = 'md',
+  asChild = false,
+  icon,
+  isLoading = false,
+  disabled,
+  children,
+  ...props
+}: ButtonProps) {
+  const Comp = asChild ? Slot : 'button'
+  const resolvedSize = size ?? 'md'
+  const glyph = isLoading ? LoaderCircle : icon
+  const isIconOnly = resolvedSize === 'icon'
 
-export { Button, buttonVariants }
+  return (
+    <Comp
+      className={cn(
+        buttonVariants({ variant, size: resolvedSize }),
+        glyph && !isIconOnly && leadingIconPadding[resolvedSize],
+        className,
+      )}
+      disabled={asChild ? undefined : disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      {...props}
+    >
+      {glyph && <Icon glyph={glyph} emphasis="medium" className={cn(isLoading && 'animate-spin')} />}
+      <Slottable>{children}</Slottable>
+    </Comp>
+  )
+}
+
+export { buttonVariants }

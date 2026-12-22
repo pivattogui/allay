@@ -1,22 +1,34 @@
 import * as SliderPrimitive from '@radix-ui/react-slider'
-import * as React from 'react'
+import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
-const Slider = React.forwardRef<
-  React.ElementRef<typeof SliderPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>
->(({ className, ...props }, ref) => (
-  <SliderPrimitive.Root
-    ref={ref}
-    className={cn('relative flex w-full touch-none select-none items-center', className)}
-    {...props}
-  >
-    <SliderPrimitive.Track className="relative h-2 w-full grow overflow-hidden rounded-full bg-secondary">
-      <SliderPrimitive.Range className="absolute h-full bg-primary" />
-    </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="block h-5 w-5 rounded-full border-2 border-primary bg-background ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" />
-  </SliderPrimitive.Root>
-))
-Slider.displayName = SliderPrimitive.Root.displayName
+interface SliderProps extends ComponentProps<typeof SliderPrimitive.Root> {
+  /** One accessible name per thumb, in value order. */
+  thumbLabels: string[]
+}
 
-export { Slider }
+export function Slider({ className, thumbLabels, ...props }: SliderProps) {
+  return (
+    <SliderPrimitive.Root
+      className={cn(
+        'relative flex h-5 w-full touch-none select-none items-center data-[disabled]:opacity-50',
+        className,
+      )}
+      {...props}
+    >
+      <SliderPrimitive.Track className="relative h-0.5 grow overflow-hidden rounded-full bg-border-strong">
+        <SliderPrimitive.Range className="absolute h-full bg-text" />
+      </SliderPrimitive.Track>
+      {thumbLabels.map((label) => (
+        <SliderPrimitive.Thumb
+          key={label}
+          aria-label={label}
+          className={cn(
+            'block size-4 cursor-grab rounded-full border-[3px] border-black bg-text outline outline-1 outline-text transition-colors duration-fast',
+            'hover:bg-text-2 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2',
+          )}
+        />
+      ))}
+    </SliderPrimitive.Root>
+  )
+}

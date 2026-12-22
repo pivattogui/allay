@@ -1,7 +1,9 @@
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,7 +15,10 @@ interface ConfirmDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  description: string
+  description: ReactNode
+  /** Extra content under the description, such as the item being acted on. */
+  details?: ReactNode
+  icon?: LucideIcon
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'default' | 'destructive'
@@ -26,49 +31,30 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  details,
+  icon,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'default',
   loading = false,
   onConfirm,
 }: ConfirmDialogProps) {
-  const handleConfirm = () => {
-    onConfirm()
-  }
+  const isDestructive = variant === 'destructive'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            {variant === 'destructive' && (
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
-                <AlertTriangle className="h-5 w-5 text-destructive" />
-              </div>
-            )}
-            <div>
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription className="mt-1">{description}</DialogDescription>
-            </div>
-          </div>
+      <DialogContent>
+        <DialogHeader icon={icon} tone={isDestructive ? 'danger' : 'default'} className={details ? undefined : 'pb-6'}>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter className="mt-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
+        {details && <DialogBody className={icon ? 'pl-[3.25rem]' : undefined}>{details}</DialogBody>}
+        <DialogFooter>
+          <Button variant="ghost" size="lg" onClick={() => onOpenChange(false)} disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button
-            variant={variant === 'destructive' ? 'destructive' : 'default'}
-            onClick={handleConfirm}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                {confirmLabel}...
-              </>
-            ) : (
-              confirmLabel
-            )}
+          <Button variant={isDestructive ? 'danger' : 'primary'} size="lg" onClick={onConfirm} isLoading={loading}>
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
