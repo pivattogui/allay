@@ -42,8 +42,9 @@ data/
 .claude
 CLAUDE.md
 
-# docs/ holds only the README assets; local notes live in .agents/
+# docs/ holds the README assets and the user guide; local notes live in .agents/
 docs/*
 !docs/assets/
+!docs/guide/
 .agents/
 .scratch/
