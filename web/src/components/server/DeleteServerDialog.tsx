@@ -47,7 +47,7 @@ export function DeleteServerDialog({ serverName, open, onOpenChange, onConfirm, 
               deleted with it.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="pl-[3.25rem]">
+          <DialogBody className="pb-8 pl-14">
             <div className="flex flex-col gap-2">
               <Label htmlFor={inputId}>Type {serverName} to confirm</Label>
               <Input

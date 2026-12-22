@@ -10,7 +10,7 @@ export function UsageSummary() {
       : `${gigabytes(usage.allocatedMb)} GB`
 
   return (
-    <section aria-label="Host usage" className="flex flex-col gap-2 px-3">
+    <section aria-label="Host usage" className="mb-1 flex flex-col gap-2 px-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-12 font-medium text-muted">Memory</span>
         <span className="font-mono text-12 text-faint">{allocatedText}</span>

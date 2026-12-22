@@ -48,6 +48,7 @@ export function LoginPage() {
             onChange={(e) => setUsername(e.target.value)}
             leadingIcon={User}
             fieldSize="lg"
+            placeholder="Enter your username"
             required
             autoComplete="username"
             autoCapitalize="none"
@@ -64,6 +65,7 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
             leadingIcon={Lock}
             fieldSize="lg"
+            placeholder="Enter your password"
             aria-invalid={error ? true : undefined}
             required
             autoComplete="current-password"
@@ -82,7 +84,7 @@ export function LoginPage() {
           />
         </Field>
 
-        <Button type="submit" variant="primary" size="xl" className="mt-1 w-full" isLoading={loading}>
+        <Button type="submit" variant="primary" size="xl" className="w-full" isLoading={loading}>
           {loading ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>

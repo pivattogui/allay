@@ -172,13 +172,13 @@ export function CreateServerPage() {
       <PageHeader
         title="New server"
         description={
-          <p className="text-16 text-muted">
+          <p className="-mt-1 text-16 text-muted">
             Allay downloads the server software and keeps its files in the data directory.
           </p>
         }
-        className="pb-6"
+        className="pb-7"
       />
-      <form onSubmit={handleSubmit} className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-8 pb-16', pageGutter)}>
+      <form onSubmit={handleSubmit} className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-7 pb-16', pageGutter)}>
         <FormSection title="Identity">
           <Field
             label="Name"
@@ -304,7 +304,7 @@ export function CreateServerPage() {
           </div>
         </FormSection>
 
-        <div className="flex flex-col gap-8 border-t border-border pt-10">
+        <div className="mt-5 flex flex-col gap-10 border-t border-border pt-[2.125rem]">
           <div className="flex items-start gap-3">
             <Checkbox
               id="eula"

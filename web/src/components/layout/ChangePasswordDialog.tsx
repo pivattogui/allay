@@ -62,19 +62,20 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => (isOpen ? onOpenChange(true) : close())}>
-      <DialogContent>
+      <DialogContent width="xs">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Change password</DialogTitle>
             <DialogDescription>Other signed-in browsers will be signed out.</DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="gap-5">
+          <DialogBody className="gap-4">
             <Field label="Current password" htmlFor="current-password">
               <Input
                 id="current-password"
                 type="password"
                 autoComplete="current-password"
+                placeholder="Enter your current password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
@@ -92,6 +93,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Create a new password"
                 aria-describedby="new-password-hint"
                 required
               />
@@ -103,6 +105,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
                 autoComplete="new-password"
                 value={confirmation}
                 onChange={(e) => setConfirmation(e.target.value)}
+                placeholder="Confirm the new password"
                 required
               />
             </Field>

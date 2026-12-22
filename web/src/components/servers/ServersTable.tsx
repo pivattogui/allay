@@ -97,7 +97,7 @@ function ServerRow({ server, secondsSinceFetch }: { server: Server; secondsSince
           <span className="text-faint">—</span>
         )}
       </TableCell>
-      <TableCell className="w-px pr-2" onClick={(event) => event.stopPropagation()}>
+      <TableCell className="w-px" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-end gap-2">
           <LifecycleButton lifecycle={lifecycle} server={server} />
           <ServerActionsMenu server={server} variant="ghost" />
@@ -149,24 +149,22 @@ const skeletonColumns =
 
 export function ServersTableSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading servers"
-      className="min-w-[60rem] overflow-hidden rounded-card border border-border bg-panel"
-    >
-      <div className={cn(skeletonColumns, 'h-[2.375rem] border-b border-border')}>
-        {[56, 38, 60, 34, 50].map((width) => (
-          <Skeleton key={width} className="h-2.5" style={{ width }} />
+    <div role="status" aria-label="Loading servers" className="relative w-full min-w-0 overflow-x-auto">
+      <div className="min-w-[60rem] overflow-hidden rounded-card border border-border bg-panel">
+        <div className={cn(skeletonColumns, 'h-[2.375rem] border-b border-border')}>
+          {[56, 38, 60, 34, 50].map((width) => (
+            <Skeleton key={width} className="h-2.5" style={{ width }} />
+          ))}
+        </div>
+        {['first', 'second', 'third'].map((row, index) => (
+          <div key={row} className={cn(skeletonColumns, 'h-[3.5625rem]', index < 2 && 'border-b border-border')}>
+            {[132, 60, 104, 45, 37, 49, 68].map((width) => (
+              <Skeleton key={width} className="h-3.5" style={{ width }} />
+            ))}
+            <Skeleton className="h-3.5 w-[4.25rem] justify-self-end" />
+          </div>
         ))}
       </div>
-      {['first', 'second', 'third'].map((row, index) => (
-        <div key={row} className={cn(skeletonColumns, 'h-[3.5625rem]', index < 2 && 'border-b border-border')}>
-          {[132, 60, 104, 45, 37, 49, 68].map((width) => (
-            <Skeleton key={width} className="h-3.5" style={{ width }} />
-          ))}
-          <Skeleton className="h-3.5 w-[4.25rem] justify-self-end" />
-        </div>
-      ))}
     </div>
   )
 }

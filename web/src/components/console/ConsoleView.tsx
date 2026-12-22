@@ -189,7 +189,7 @@ function CommandBar({ serverId, isRunning, onSent }: CommandBarProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex h-14 shrink-0 items-center gap-3 border-t border-border pr-2.5 pl-5 has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-text"
+      className="flex h-14 shrink-0 items-center gap-3 border-t border-border pr-5 pl-5 has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-text"
     >
       <span aria-hidden className={cn('font-mono text-14', isRunning ? 'text-text' : 'text-faint')}>
         &gt;

@@ -114,7 +114,7 @@ export function ImportDialog({ serverId, open, onOpenChange, initialFile }: Impo
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent width="md">
-        <DialogHeader className="pb-5">
+        <DialogHeader className="pb-[1.125rem]">
           <DialogTitle>Import archive</DialogTitle>
           <DialogDescription className="sr-only">
             {state === 'upload' && 'Upload a world or server backup archive'}
@@ -123,7 +123,7 @@ export function ImportDialog({ serverId, open, onOpenChange, initialFile }: Impo
             {state === 'manual' && 'Select what to import'}
             {state === 'importing' && 'Importing...'}
           </DialogDescription>
-          <ol aria-label="Import steps" className="flex flex-wrap gap-x-5 gap-y-1">
+          <ol aria-label="Import steps" className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
             {steps.map((step, index) => (
               <li
                 key={step.label}

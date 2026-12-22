@@ -25,11 +25,11 @@ export function ServerHeader({ server, isStartPrimary }: ServerHeaderProps) {
   return (
     <header
       className={cn(
-        'flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pt-6 pb-[1.3125rem]',
+        'flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pt-6 pb-[1.4375rem]',
         pageGutter,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-4">
           <h1 className="min-w-0 truncate text-32 font-medium text-text">{server.name}</h1>
           <StateChip state={server.status.state} className="mt-1" />

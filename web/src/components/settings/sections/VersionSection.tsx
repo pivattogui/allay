@@ -227,7 +227,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody className="pl-[3.25rem]">
+          <DialogBody className="pl-14">
             <dl className="grid grid-cols-2 gap-4 rounded-card border border-border bg-well px-4 py-3">
               <div className="flex flex-col gap-1">
                 <dt className="text-13 text-muted">From</dt>

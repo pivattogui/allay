@@ -5,7 +5,7 @@ import { Icon } from './icon'
 
 export const fieldSurface = [
   'w-full min-w-0 rounded-control border border-border-strong bg-well text-14 text-text',
-  'transition-colors duration-fast hover:border-muted focus-visible:border-text focus-visible:outline-offset-0',
+  'transition-colors duration-fast hover:border-muted focus-visible:border-text focus-visible:outline-1 focus-visible:outline-offset-0',
   'aria-[invalid=true]:border-bad disabled:cursor-not-allowed disabled:border-border disabled:text-faint',
 ]
 

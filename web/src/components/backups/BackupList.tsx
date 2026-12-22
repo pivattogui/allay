@@ -135,22 +135,22 @@ export function BackupList({ serverId }: BackupListProps) {
   const backUpNowButton = (
     <Button
       variant="primary"
-      size="lg"
       icon={Plus}
       onClick={handleCreateBackup}
+      className="h-9"
       isLoading={createBackupMutation.isPending}
     >
       Back up now
     </Button>
   )
   const importButton = (
-    <Button size="lg" icon={Upload} onClick={() => setIsImportOpen(true)}>
+    <Button icon={Upload} onClick={() => setIsImportOpen(true)} className="h-9">
       Import archive
     </Button>
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-[1.625rem]">
       {data?.config && <AutomaticBackupsPanel serverId={serverId} config={data.config} />}
 
       {backups.length === 0 ? (
@@ -166,7 +166,7 @@ export function BackupList({ serverId }: BackupListProps) {
           }
         />
       ) : (
-        <section aria-labelledby="backups-title" className="flex flex-col gap-4">
+        <section aria-labelledby="backups-title" className="flex flex-col gap-[1.125rem]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="flex items-baseline gap-3">
               <span id="backups-title" className="text-16 font-medium text-text">
@@ -267,7 +267,7 @@ function BackupRow({ backup, isBusy, onRestore, onDelete, onDownload }: BackupRo
       <TableCell className="whitespace-nowrap font-mono text-13 text-text-2">
         {formatDateTime(backup.createdAt)}
       </TableCell>
-      <TableCell className="w-px pr-2">
+      <TableCell className="w-px">
         <div className="flex items-center justify-end gap-1">
           {isPending && <Chip tone="pending">Creating</Chip>}
           {backup.status === 'failed' && (

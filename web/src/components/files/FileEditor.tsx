@@ -76,7 +76,7 @@ export function FileEditor({
 
   return (
     <section aria-label={`Editing ${filePath}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-[3.25rem] shrink-0 items-center gap-3 border-b border-border pr-2 pl-5">
+      <div className="flex h-[3.25rem] shrink-0 items-center gap-3 border-b border-border pr-4 pl-5">
         <h2 className="min-w-0 truncate font-mono text-14 text-text" title={filePath}>
           {fileName}
         </h2>

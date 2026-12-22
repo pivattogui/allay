@@ -67,13 +67,13 @@ export function ImportSuggestion({
 
   return (
     <>
-      <DialogBody>
-        <div className="flex gap-3 rounded-card border border-border bg-well p-5">
+      <DialogBody className="pb-[2.125rem]">
+        <div className="flex gap-3 rounded-card border border-border bg-well px-4 pt-4 pb-[1.0625rem]">
           <Icon glyph={typeConfig.icon} size={20} className="mt-0.5 text-text-2" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-16 font-medium text-text">{typeConfig.title}</p>
+          <div className="flex min-w-0 flex-col">
+            <p className="text-16 leading-[1.3] font-medium text-text">{typeConfig.title}</p>
             <p className="text-14 text-muted">{typeConfig.getDescription(analysis)}</p>
-            <p className="mt-2 flex flex-wrap gap-x-6 font-mono text-13 text-muted">
+            <p className="mt-2.5 flex flex-wrap gap-x-6 font-mono text-13 text-muted">
               {fileName && <span className="min-w-0 truncate">{fileName}</span>}
               <span>{formatBytes(analysis.totalSize)}</span>
             </p>

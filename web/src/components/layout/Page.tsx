@@ -18,7 +18,7 @@ export function Page({ hasHeaderTexture = true, className, children }: PageProps
   return (
     <div className={cn('relative isolate flex min-h-full flex-col', className)}>
       {hasHeaderTexture && (
-        <Lattice variant="header" seed={HEADER_LATTICE_SEED} height={300} className="inset-x-0 top-0 -z-10 h-[300px]" />
+        <Lattice variant="header" seed={HEADER_LATTICE_SEED} className="inset-x-0 top-0 -z-10 h-[300px]" />
       )}
       {children}
     </div>
@@ -35,7 +35,11 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
   return (
     <header
-      className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-4 pt-8 pb-8', pageGutter, className)}
+      className={cn(
+        'flex flex-wrap items-start justify-between gap-x-6 gap-y-4 pt-8 pb-[2.125rem]',
+        pageGutter,
+        className,
+      )}
     >
       <div className="flex min-w-0 flex-col gap-3.5">
         <h1 className="text-32 font-medium text-text">{title}</h1>

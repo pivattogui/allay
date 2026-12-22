@@ -44,11 +44,11 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader icon={icon} tone={isDestructive ? 'danger' : 'default'} className={details ? undefined : 'pb-6'}>
+        <DialogHeader icon={icon} tone={isDestructive ? 'danger' : 'default'} className={details ? undefined : 'pb-10'}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {details && <DialogBody className={icon ? 'pl-[3.25rem]' : undefined}>{details}</DialogBody>}
+        {details && <DialogBody className={icon ? 'pl-14' : undefined}>{details}</DialogBody>}
         <DialogFooter>
           <Button variant="ghost" size="lg" onClick={() => onOpenChange(false)} disabled={loading}>
             {cancelLabel}

@@ -3,7 +3,9 @@ import { cn } from '@/lib/utils'
 
 export function Table({ className, ...props }: ComponentProps<'table'>) {
   return (
-    <div className="w-full min-w-0 overflow-x-auto">
+    // `relative` keeps absolutely positioned descendants (sr-only text) inside the
+    // scroll box; otherwise they widen the page on narrow screens.
+    <div className="relative w-full min-w-0 overflow-x-auto">
       <table className={cn('w-full border-collapse text-left', className)} {...props} />
     </div>
   )

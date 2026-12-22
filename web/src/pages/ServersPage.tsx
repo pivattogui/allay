@@ -74,7 +74,7 @@ function EmptyServers() {
       <Lattice variant="field" seed={EMPTY_LATTICE_SEED} className="inset-0 -z-10" />
       <PageHeader title="Servers" />
       <section className={cn('flex flex-col pt-40 pb-24', pageGutter)}>
-        <div className="flex max-w-[30rem] flex-col items-start gap-6">
+        <div className="flex max-w-[30rem] flex-col items-start gap-[1.875rem]">
           <div className="flex flex-col gap-2">
             <h2 className="text-28 font-medium text-text">No servers yet</h2>
             <p className="text-16 text-muted">Create your first Minecraft server to get started</p>

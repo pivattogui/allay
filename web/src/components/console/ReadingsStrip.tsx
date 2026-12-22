@@ -71,9 +71,9 @@ export function ReadingsStrip({ history, uptimeSeconds }: ReadingsStripProps) {
 
 function Reading({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 border-border px-5 py-3.5 [&:not(:first-child)]:border-l max-lg:[&:nth-child(3)]:border-l-0 max-lg:[&:nth-child(n+3)]:border-t">
+    <div className="flex min-w-0 flex-col gap-0.5 border-border px-5 pt-3.5 pb-[1.125rem] [&:not(:first-child)]:border-l max-lg:[&:nth-child(3)]:border-l-0 max-lg:[&:nth-child(n+3)]:border-t">
       <span className="text-13 font-medium text-muted">{label}</span>
-      <div className="flex min-h-[1.875rem] items-center justify-between gap-4">{children}</div>
+      <div className="flex min-h-[1.75rem] items-center justify-between gap-4">{children}</div>
     </div>
   )
 }

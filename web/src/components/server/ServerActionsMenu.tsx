@@ -30,7 +30,11 @@ export function ServerActionsMenu({ server, variant = 'secondary', onDeleted }: 
             onClick={(event) => event.stopPropagation()}
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64" onClick={(event) => event.stopPropagation()}>
+        <DropdownMenuContent
+          align="end"
+          className="flex w-[16.25rem] flex-col gap-1"
+          onClick={(event) => event.stopPropagation()}
+        >
           <DropdownMenuItem
             icon={Skull}
             tone="danger"

@@ -1,10 +1,10 @@
-import { useId, useMemo } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 // The isometric block lattice from the design file: a fine line grid of 52×30
 // diamonds, with filled diamonds clustered by value noise and a few bright
 // cells. Generated rather than shipped as an export so each surface can take
-// its own seed and the fill follows the panel's real size.
+// its own seed and the drawing matches the container's measured size.
 
 const CELL_HALF_WIDTH = 26
 const CELL_HALF_HEIGHT = 15
@@ -15,8 +15,12 @@ interface LatticeVariant {
   bands: { threshold: number; opacity: number }[]
   brightOpacity: number
   brightChance: number
-  /** Horizontal span (0..1 of the width) where bright cells may appear; text never sits there. */
-  brightSpan: [number, number]
+  /**
+   * Where bright cells may appear. Text never sits on them, so the zone also
+   * has a hard left edge (`minX`, px) that clears the page's text column, and
+   * an optional bottom edge (`maxY`, px).
+   */
+  brightZone: { fromX: number; toX: number; minX: number; maxY?: number }
   fades: string[]
 }
 
@@ -29,7 +33,8 @@ const variants = {
     ],
     brightOpacity: 0.45,
     brightChance: 0.1,
-    brightSpan: [0.62, 0.82],
+    // Only along the top edge, above the header text and clear of the actions.
+    brightZone: { fromX: 0.6, toX: 0.85, minX: 760, maxY: 30 },
     fades: [
       'linear-gradient(to right, rgb(var(--panel)) 0%, rgb(var(--panel) / 0.92) 45%, rgb(var(--panel) / 0.35) 100%)',
       'linear-gradient(to bottom, rgb(var(--panel) / 0) 0%, rgb(var(--panel) / 0.4) 50%, rgb(var(--panel)) 100%)',
@@ -43,7 +48,7 @@ const variants = {
     ],
     brightOpacity: 0.45,
     brightChance: 0.06,
-    brightSpan: [0.58, 0.95],
+    brightZone: { fromX: 0.55, toX: 0.95, minX: 680 },
     fades: [
       'linear-gradient(to right, rgb(var(--panel)) 0%, rgb(var(--panel) / 0.95) 30%, rgb(var(--panel) / 0.78) 45%, rgb(var(--panel) / 0) 64%)',
       'linear-gradient(to right, rgb(var(--panel) / 0) 85%, rgb(var(--panel) / 0.95) 100%)',
@@ -99,12 +104,15 @@ function buildCells(width: number, height: number, seed: number, variant: Lattic
       const cx = column * CELL_HALF_WIDTH
       const cy = row * CELL_HALF_HEIGHT
       const value = 0.65 * smoothNoise(column / NOISE_SCALE, row / NOISE_SCALE, seed) + 0.35 * random()
-      const span = cx / width
+      const zone = variant.brightZone
+      const isInBrightZone =
+        cx - CELL_HALF_WIDTH >= Math.max(zone.minX, zone.fromX * width) &&
+        cx + CELL_HALF_WIDTH <= zone.toX * width &&
+        (zone.maxY === undefined || cy + CELL_HALF_HEIGHT <= zone.maxY)
 
       if (
         value > variant.bands[variant.bands.length - 1].threshold &&
-        span >= variant.brightSpan[0] &&
-        span <= variant.brightSpan[1] &&
+        isInBrightZone &&
         random() < variant.brightChance
       ) {
         bright.push(diamond(cx, cy))
@@ -126,47 +134,76 @@ function buildCells(width: number, height: number, seed: number, variant: Lattic
 interface LatticeProps {
   variant: keyof typeof variants
   seed: number
-  /** Drawing size in px; the SVG is cropped, never stretched. */
-  width?: number
-  height?: number
   className?: string
 }
 
-export function Lattice({ variant, seed, width = 1600, height = 900, className }: LatticeProps) {
+// Sizes snap to whole cell pairs so small resizes do not regenerate the field.
+const SIZE_STEP_X = CELL_HALF_WIDTH * 4
+const SIZE_STEP_Y = CELL_HALF_HEIGHT * 4
+
+function useContainerSize() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const update = () => {
+      const width = Math.ceil(element.clientWidth / SIZE_STEP_X) * SIZE_STEP_X
+      const height = Math.ceil(element.clientHeight / SIZE_STEP_Y) * SIZE_STEP_Y
+      setSize((previous) => (previous.width === width && previous.height === height ? previous : { width, height }))
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  return { ref, ...size }
+}
+
+export function Lattice({ variant, seed, className }: LatticeProps) {
   const patternId = useId()
   const config: LatticeVariant = variants[variant]
-  const cells = useMemo(() => buildCells(width, height, seed, config), [width, height, seed, config])
+  const { ref, width, height } = useContainerSize()
+  const cells = useMemo(
+    () => (width > 0 && height > 0 ? buildCells(width, height, seed, config) : null),
+    [width, height, seed, config],
+  )
 
   return (
-    <div aria-hidden className={cn('pointer-events-none absolute overflow-hidden', className)}>
-      <svg
-        aria-hidden="true"
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        className="absolute top-0 right-0 fill-text stroke-text"
-      >
-        <defs>
-          <pattern
-            id={patternId}
-            width={CELL_HALF_WIDTH * 2}
-            height={CELL_HALF_HEIGHT * 2}
-            patternUnits="userSpaceOnUse"
-          >
-            <path
-              d={`M0 0L${CELL_HALF_WIDTH * 2} ${CELL_HALF_HEIGHT * 2}M0 ${CELL_HALF_HEIGHT * 2}L${CELL_HALF_WIDTH * 2} 0`}
-              fill="none"
-              strokeOpacity={0.07}
-              strokeWidth={1}
-            />
-          </pattern>
-        </defs>
-        <rect width={width} height={height} fill={`url(#${patternId})`} stroke="none" />
-        {cells.bands.map((d, band) => (
-          <path key={config.bands[band].threshold} d={d} fillOpacity={config.bands[band].opacity} stroke="none" />
-        ))}
-        <path d={cells.bright} fillOpacity={config.brightOpacity} stroke="none" />
-      </svg>
+    <div ref={ref} aria-hidden className={cn('pointer-events-none absolute overflow-hidden', className)}>
+      {cells && (
+        <svg
+          aria-hidden="true"
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          className="absolute top-0 left-0 fill-text stroke-text"
+        >
+          <defs>
+            <pattern
+              id={patternId}
+              width={CELL_HALF_WIDTH * 2}
+              height={CELL_HALF_HEIGHT * 2}
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d={`M0 0L${CELL_HALF_WIDTH * 2} ${CELL_HALF_HEIGHT * 2}M0 ${CELL_HALF_HEIGHT * 2}L${CELL_HALF_WIDTH * 2} 0`}
+                fill="none"
+                strokeOpacity={0.07}
+                strokeWidth={1}
+              />
+            </pattern>
+          </defs>
+          <rect width={width} height={height} fill={`url(#${patternId})`} stroke="none" />
+          {cells.bands.map((d, band) => (
+            <path key={config.bands[band].threshold} d={d} fillOpacity={config.bands[band].opacity} stroke="none" />
+          ))}
+          <path d={cells.bright} fillOpacity={config.brightOpacity} stroke="none" />
+        </svg>
+      )}
       {config.fades.map((fade) => (
         <div key={fade} className="absolute inset-0" style={{ backgroundImage: fade }} />
       ))}

@@ -47,7 +47,7 @@ export function DropdownMenuItem({
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        'flex h-9 cursor-default select-none items-center gap-2.5 rounded-control px-2.5 text-14 font-medium outline-none',
+        'flex h-10 cursor-default select-none items-center gap-2.5 rounded-control px-3 text-14 font-medium outline-none',
         tone === 'danger'
           ? 'text-bad data-[highlighted]:bg-bad-soft data-[disabled]:text-bad/40'
           : 'text-text-2 data-[highlighted]:bg-hover data-[highlighted]:text-text data-[disabled]:text-faint',

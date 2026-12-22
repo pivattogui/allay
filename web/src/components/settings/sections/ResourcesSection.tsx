@@ -66,7 +66,7 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
   }
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-8">
       <SettingsGroup title="Memory allocation" description="Minimum is reserved at start; maximum is the heap ceiling.">
         <div className="flex flex-col gap-2">
           <Slider
@@ -118,7 +118,7 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
         </div>
       </SettingsGroup>
 
-      <div className="flex flex-col gap-2">
+      <div className="mt-[1.1875rem] flex flex-col gap-1.5">
         <Label htmlFor="jvmArgs" className="text-16 text-text">
           JVM arguments
         </Label>
@@ -129,6 +129,7 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
           placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=200"
           aria-describedby="jvm-args-hint"
           rows={2}
+          className="h-16 min-h-16"
           spellCheck={false}
           isMono
         />

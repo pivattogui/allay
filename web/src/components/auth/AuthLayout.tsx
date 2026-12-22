@@ -18,7 +18,7 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
     <div className="flex min-h-dvh bg-bg">
       <div
         aria-hidden
-        className="relative hidden w-[45rem] shrink-0 overflow-hidden border-r border-border bg-well lg:block"
+        className="relative hidden w-1/2 shrink-0 overflow-hidden border-r border-border bg-well lg:block"
       >
         <div
           className="absolute inset-0"
@@ -41,13 +41,13 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
         />
       </div>
 
-      <main className="flex min-w-0 flex-1 items-center justify-center px-6 py-16 lg:items-start lg:justify-start lg:pt-40 lg:pl-40">
+      <main className="flex min-w-0 flex-1 items-center justify-center px-6 py-16 lg:items-start lg:pt-[18dvh]">
         <div className="flex w-full max-w-column flex-col">
           <div className="mb-12 flex items-center gap-2.5">
             <AllayMark size={28} />
             <span className="text-18 font-medium text-text">Allay</span>
           </div>
-          <div className="mb-6 flex flex-col gap-2">
+          <div className="mb-4 flex flex-col gap-2">
             <h1 className="text-28 font-medium text-text">{title}</h1>
             {description && <p className="text-16 text-muted">{description}</p>}
           </div>

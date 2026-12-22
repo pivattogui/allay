@@ -9,10 +9,11 @@ export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 
 interface DialogContentProps extends ComponentProps<typeof DialogPrimitive.Content> {
-  width?: 'sm' | 'md' | 'lg'
+  width?: 'xs' | 'sm' | 'md' | 'lg'
 }
 
 const widths = {
+  xs: 'max-w-[27.5rem]',
   sm: 'max-w-[30rem]',
   md: 'max-w-[32.5rem]',
   lg: 'max-w-[40rem]',
@@ -52,11 +53,16 @@ interface DialogHeaderProps {
 
 export function DialogHeader({ icon, tone = 'default', className, children }: DialogHeaderProps) {
   return (
-    <div className={cn('flex gap-3 px-6 pt-6', className)}>
+    <div className={cn('flex gap-3 pt-5 pr-8 pl-6', className)}>
       {icon && (
-        <Icon glyph={icon} emphasis="medium" className={cn('mt-1', tone === 'danger' ? 'text-bad' : 'text-text-2')} />
+        <Icon
+          glyph={icon}
+          size={20}
+          emphasis="medium"
+          className={cn('mt-0.5', tone === 'danger' ? 'text-bad' : 'text-text-2')}
+        />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-2">{children}</div>
+      <div className={cn('flex min-w-0 flex-1 flex-col', icon ? 'gap-3' : 'gap-2')}>{children}</div>
     </div>
   )
 }

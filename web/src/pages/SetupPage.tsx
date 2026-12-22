@@ -64,7 +64,7 @@ export function SetupPage() {
       title="Create the admin account"
       description="This account signs in to Allay and manages every server on this host."
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         {error && <AuthError>{error}</AuthError>}
 
         <Field
@@ -80,6 +80,7 @@ export function SetupPage() {
             onChange={(e) => setUsername(e.target.value)}
             leadingIcon={User}
             fieldSize="lg"
+            placeholder="Choose a username"
             aria-describedby="username-hint"
             required
             minLength={3}
@@ -100,6 +101,7 @@ export function SetupPage() {
             onChange={(e) => setPassword(e.target.value)}
             leadingIcon={Lock}
             fieldSize="lg"
+            placeholder="Create a password"
             aria-describedby="password-hint"
             required
             minLength={8}
@@ -117,17 +119,18 @@ export function SetupPage() {
             onChange={(e) => setConfirmPassword(e.target.value)}
             leadingIcon={Check}
             fieldSize="lg"
+            placeholder="Confirm your password"
             required
             autoComplete="new-password"
             disabled={loading}
           />
         </Field>
 
-        <Button type="submit" variant="primary" size="xl" className="mt-1 w-full" isLoading={loading}>
+        <Button type="submit" variant="primary" size="xl" className="w-full" isLoading={loading}>
           {loading ? 'Creating account…' : 'Create account'}
         </Button>
 
-        <p className="text-13 text-muted">Next, you create your first server.</p>
+        <p className="-mt-1 text-13 text-muted">Next, you create your first server.</p>
       </form>
     </AuthLayout>
   )

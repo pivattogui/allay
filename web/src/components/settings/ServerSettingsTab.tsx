@@ -86,7 +86,7 @@ export function ServerSettingsTab({ serverId, serverName, isRunning }: ServerSet
       <div className="flex min-w-0 flex-col gap-6">
         <RestartNotice serverId={serverId} isRunning={isRunning} sectionId={activeSection.id} />
 
-        <div className="flex flex-col gap-2">
+        <div className="mt-2 flex flex-col gap-1">
           <h2 className="text-22 font-medium text-text">{activeSection.label}</h2>
           <p className="text-16 text-muted">{sectionDescription(activeSection.id, serverName)}</p>
         </div>
@@ -145,7 +145,7 @@ function RestartNotice({
   const restartServer = useRestartServer()
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-panel py-3 pr-3 pl-5">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-panel py-[0.6875rem] pr-4 pl-5">
       <Icon glyph={RotateCw} emphasis="medium" className="text-text" />
       <p className="min-w-0 flex-1 text-14 font-medium text-text">
         {pendingChangesLabel[sectionId]} apply on the next {isRunning ? 'restart' : 'start'}.
