@@ -55,7 +55,7 @@ defmodule Allay.MixProject do
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
       {:bandit, "~> 1.5"},
-      {:bcrypt_elixir, "~> 3.2"},
+      {:bcrypt_elixir, "~> 4.0"},
       {:req, "~> 0.5"},
       {:image, "~> 0.54"},
       {:oban, "~> 2.18"},
