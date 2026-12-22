@@ -123,6 +123,22 @@ defmodule Allay.Runtime do
     end
   end
 
+  @doc "Latest metrics sample, or nil when the server is not running or not sampled yet."
+  @spec metrics(String.t()) :: map() | nil
+  def metrics(id) do
+    case metrics_pid(id) do
+      nil ->
+        nil
+
+      pid ->
+        try do
+          MetricsSampler.current_metrics(pid)
+        catch
+          :exit, _ -> nil
+        end
+    end
+  end
+
   @doc """
   Players online now plus the last moment a player was seen online (survives
   stop/start, not a panel restart). Used by the scheduled-backup rule.

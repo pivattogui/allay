@@ -5,7 +5,8 @@ defmodule AllayWeb.ServerChannelTest do
   import Allay.ServersFixtures
 
   alias Allay.Accounts.Scope
-  alias Allay.Runtime.Event
+  alias Allay.Runtime
+  alias Allay.Runtime.{Event, MetricsSampler}
   alias AllayWeb.ServerChannel
   alias AllayWeb.UserSocket
 
@@ -51,6 +52,39 @@ defmodule AllayWeb.ServerChannelTest do
 
       assert_push "status", %{state: "stopped"}
       refute_push "log", _payload
+    end
+
+    test "pushes the latest metrics sample on join", %{socket: socket} do
+      server = server_fixture()
+
+      start_supervised!(
+        {MetricsSampler,
+         server_id: server.id,
+         os_pid: 4242,
+         ram_max_mb: 2048,
+         interval_ms: 60_000,
+         cores: 1,
+         name: Runtime.metrics_via(server.id),
+         ps_fun: fn 4242 -> {:ok, %{rss_kb: 524_288, cpu_percent: 12.5}} end}
+      )
+
+      # Sampled before joining, so the push can only come from the join snapshot.
+      assert %{} = Runtime.metrics(server.id)
+
+      assert {:ok, _reply, _socket} =
+               subscribe_and_join(socket, ServerChannel, "server:#{server.id}")
+
+      assert_push "metrics", %{ramUsedMb: 512, ramMaxMb: 2048, cpuPercent: 12.5, playerCount: 0}
+    end
+
+    test "does not push metrics when nothing is sampled", %{socket: socket} do
+      server = server_fixture()
+
+      assert {:ok, _reply, _socket} =
+               subscribe_and_join(socket, ServerChannel, "server:#{server.id}")
+
+      assert_push "status", %{state: "stopped"}
+      refute_push "metrics", _payload
     end
   end
 

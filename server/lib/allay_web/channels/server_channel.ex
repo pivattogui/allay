@@ -3,8 +3,9 @@ defmodule AllayWeb.ServerChannel do
   Per-server channel. On join it authorizes the server against the connection's
   scope, then pushes a FRESH status snapshot (a supervision cascade may have
   replaced the instance between events, so joiners cannot rely on the event
-  trail), replays the last 50 log lines for parity, and subscribes to the
-  runtime event stream. Runtime events are serialized to the wire shapes the
+  trail) and the latest metrics sample (the sampler runs on a 10s interval, so
+  waiting for its next broadcast leaves the readings empty), replays the last
+  50 log lines for parity, and subscribes to the runtime event stream. Runtime events are serialized to the wire shapes the
   React client expects at the channel boundary.
   """
 
@@ -38,6 +39,8 @@ defmodule AllayWeb.ServerChannel do
 
     push(socket, "status", ServerJSON.status(Runtime.status(id)))
 
+    if metrics = Runtime.metrics(id), do: push(socket, "metrics", render_metrics(metrics))
+
     id
     |> Runtime.logs(@log_replay_count)
     |> Enum.each(fn line -> push(socket, "log", LogLine.render(line)) end)
@@ -50,21 +53,24 @@ defmodule AllayWeb.ServerChannel do
     {:noreply, socket}
   end
 
-  def handle_info(%Event{type: :metrics, data: m}, socket) do
-    push(socket, "metrics", %{
-      timestamp: DateTime.to_iso8601(m.timestamp),
-      ramUsedMb: m.ram_used_mb,
-      ramMaxMb: m.ram_max_mb,
-      cpuPercent: m.cpu_percent,
-      playerCount: m.player_count,
-      playerMax: m.player_max
-    })
-
+  def handle_info(%Event{type: :metrics, data: metrics}, socket) do
+    push(socket, "metrics", render_metrics(metrics))
     {:noreply, socket}
   end
 
   def handle_info(%Event{type: :status, data: status}, socket) do
     push(socket, "status", ServerJSON.status(status))
     {:noreply, socket}
+  end
+
+  defp render_metrics(metrics) do
+    %{
+      timestamp: DateTime.to_iso8601(metrics.timestamp),
+      ramUsedMb: metrics.ram_used_mb,
+      ramMaxMb: metrics.ram_max_mb,
+      cpuPercent: metrics.cpu_percent,
+      playerCount: metrics.player_count,
+      playerMax: metrics.player_max
+    }
   end
 end
