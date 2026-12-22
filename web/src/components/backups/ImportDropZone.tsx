@@ -10,18 +10,35 @@ interface ImportDropZoneProps {
   disabled?: boolean
 }
 
-const ACCEPTED_TYPES = ['.zip', '.tar.gz', '.tgz']
+const ACCEPTED_EXTENSIONS = ['.zip', '.tar.gz', '.tgz']
 
-function isValidFile(file: File): boolean {
+const PICKER_ACCEPT = '.zip,.tgz,.gz'
+
+function isAcceptedArchive(file: File): boolean {
   const name = file.name.toLowerCase()
-  return ACCEPTED_TYPES.some((ext) => name.endsWith(ext))
+  return ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))
 }
 
 export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: ImportDropZoneProps) {
   const [dragOver, setDragOver] = useState(false)
+  const [rejectedFileName, setRejectedFileName] = useState<string | null>(null)
   const inputId = useId()
+  const errorId = useId()
   const isUploading = uploadProgress !== null
   const isBlocked = disabled || isUploading
+
+  const selectFile = useCallback(
+    (file: File | undefined) => {
+      if (!file) return
+      if (!isAcceptedArchive(file)) {
+        setRejectedFileName(file.name)
+        return
+      }
+      setRejectedFileName(null)
+      onFileSelected(file)
+    },
+    [onFileSelected],
+  )
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -29,19 +46,17 @@ export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: Imp
       setDragOver(false)
       if (isBlocked) return
 
-      const file = e.dataTransfer.files[0]
-      if (file && isValidFile(file)) onFileSelected(file)
+      selectFile(e.dataTransfer.files[0])
     },
-    [isBlocked, onFileSelected],
+    [isBlocked, selectFile],
   )
 
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (file && isValidFile(file)) onFileSelected(file)
+      selectFile(e.target.files?.[0])
       e.target.value = ''
     },
-    [onFileSelected],
+    [selectFile],
   )
 
   return (
@@ -67,12 +82,19 @@ export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: Imp
         <input
           id={inputId}
           type="file"
-          accept=".zip,.tar.gz,.tgz"
+          accept={PICKER_ACCEPT}
+          aria-describedby={rejectedFileName ? errorId : undefined}
           className="sr-only"
           onChange={handleFileInput}
           disabled={isBlocked}
         />
       </label>
+
+      {rejectedFileName && (
+        <p id={errorId} role="alert" className="text-12 text-bad">
+          {rejectedFileName} is not a .zip, .tar.gz or .tgz archive.
+        </p>
+      )}
 
       {isUploading && <Progress value={uploadProgress} label="Upload progress" />}
     </div>
