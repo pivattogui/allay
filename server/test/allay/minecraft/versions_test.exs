@@ -80,12 +80,28 @@ defmodule Allay.Minecraft.VersionsTest do
   end
 
   describe "available_versions/1" do
-    test "vanilla: releases only, max 20, manifest order" do
+    test "vanilla: every release, manifest order" do
       stub_routes(%{
         {"launchermeta.mojang.com", "/mc/game/version_manifest.json"} => @manifest
       })
 
       assert {:ok, ["26.1.2", "1.21.11"]} = Versions.available_versions(:vanilla)
+    end
+
+    test "vanilla: no cap on the number of releases" do
+      ids = for minor <- 30..1//-1, do: "1.#{minor}"
+
+      releases =
+        Enum.map(
+          ids,
+          &%{"id" => &1, "type" => "release", "url" => "https://piston-meta.example/#{&1}.json"}
+        )
+
+      stub_routes(%{
+        {"launchermeta.mojang.com", "/mc/game/version_manifest.json"} => %{"versions" => releases}
+      })
+
+      assert {:ok, ^ids} = Versions.available_versions(:vanilla)
     end
 
     test "paper: newest-first, only versions with a STABLE build" do

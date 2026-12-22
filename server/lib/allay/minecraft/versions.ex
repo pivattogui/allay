@@ -9,7 +9,9 @@ defmodule Allay.Minecraft.Versions do
 
   @mojang_manifest_url "https://launchermeta.mojang.com/mc/game/version_manifest.json"
   @paper_api_base "https://fill.papermc.io/v3/projects/paper"
-  @list_limit 20
+  # Only Paper is capped: Fill lists no channel per version, so every candidate
+  # costs one build lookup. Mojang's manifest already holds every release.
+  @paper_list_limit 20
   @paper_lookup_concurrency 8
   @paper_lookup_timeout_ms 15_000
 
@@ -18,7 +20,6 @@ defmodule Allay.Minecraft.Versions do
       {:ok,
        manifest["versions"]
        |> Enum.filter(&(&1["type"] == "release"))
-       |> Enum.take(@list_limit)
        |> Enum.map(& &1["id"])}
     end
   end
@@ -26,7 +27,7 @@ defmodule Allay.Minecraft.Versions do
   # Fill lists versions newest-first, but the newest ones often have only
   # ALPHA/BETA builds. Listing them would offer versions that cannot be
   # installed, so each candidate is checked for a STABLE build. The stream is
-  # lazy: lookups stop once @list_limit stable versions are found.
+  # lazy: lookups stop once @paper_list_limit stable versions are found.
   def available_versions(:paper) do
     with {:ok, %{"versions" => entries}} <- get_json("#{@paper_api_base}/versions") do
       entries
@@ -48,7 +49,7 @@ defmodule Allay.Minecraft.Versions do
   defp collect_stable_version({:ok, {version, {:ok, _build}}}, {:ok, versions}) do
     versions = [version | versions]
 
-    if length(versions) == @list_limit,
+    if length(versions) == @paper_list_limit,
       do: {:halt, {:ok, versions}},
       else: {:cont, {:ok, versions}}
   end

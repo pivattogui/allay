@@ -203,15 +203,6 @@ export async function fetchSystemServerTypes(): Promise<ServerType[]> {
   return data.types
 }
 
-export async function fetchSystemVersions(type: string): Promise<string[]> {
-  const res = await fetch(`/api/system/versions/${type}`, {
-    headers: getAuthHeaders(),
-  })
-  if (!res.ok) throw new Error('Failed to fetch versions')
-  const data = await res.json()
-  return data.versions
-}
-
 // Backups
 export interface BackupConfig {
   enabled: boolean
