@@ -29,6 +29,8 @@ COPY server/config ./config
 COPY server/lib ./lib
 COPY server/priv ./priv
 COPY --from=frontend /app/dist ./priv/static
+# Declared late so a new version does not invalidate the dependency layers.
+ARG APP_VERSION=0.0.0-dev
 RUN mix compile && mix release
 
 FROM debian:bookworm-slim AS runtime

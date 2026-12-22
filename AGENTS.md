@@ -95,7 +95,13 @@ Before considering a change complete, run:
 make check
 ```
 
-It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` in `web`. The GitHub Actions workflow runs these validations plus Compose and toolchain consistency checks; it publishes the image only after all of them succeed.
+It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` in `web`. The CI workflow runs these validations plus Compose and toolchain consistency checks on every push to `main` and every pull request, and builds the image for pull requests without publishing it.
+
+## Releasing
+
+Images are published only by hand, never by a push to `main`. Run the `Release image` workflow from the GitHub Actions tab on `main` with a `MAJOR.MINOR.PATCH` version, or `gh workflow run release.yml -f version=1.0.0`. It rejects a malformed or already released version, runs the CI checks, publishes `ghcr.io/pivattogui/allay:<version>` and moves `latest` to it for `linux/amd64` and `linux/arm64`, then tags the commit `v<version>`.
+
+The version exists only in that input: the workflow passes it to the `Dockerfile` as `APP_VERSION`, which `server/mix.exs` reads, so no file is bumped before a release. Local builds report `0.0.0-dev`.
 
 ## Dependency and repository rules
 
