@@ -1,8 +1,10 @@
 name: Image check
 
-# Builds without publishing so a broken Dockerfile fails the pull request
-# instead of a release; publishing lives only in release.yml.
+# Builds without publishing so a broken Dockerfile fails before a release
+# depends on it; publishing lives only in release.yml.
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 

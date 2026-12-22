@@ -95,7 +95,7 @@ Before considering a change complete, run:
 make check
 ```
 
-It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` in `web`. The CI workflow runs these validations plus Compose and toolchain consistency checks on every push to `main` and every pull request. The image check workflow builds the image for pull requests without publishing it.
+It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` in `web`. The CI workflow runs these validations plus Compose and toolchain consistency checks on every push to `main` and every pull request. The image check workflow builds the image on the same events without publishing it.
 
 ## Releasing
 
