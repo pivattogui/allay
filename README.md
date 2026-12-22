@@ -1,127 +1,36 @@
 <div align="center">
-  <img src="docs/readme/assets/allay-mark.svg" alt="Allay logo" width="88" height="88">
+  <img src="docs/assets/allay-mark.svg" alt="Allay logo" width="88" height="88">
   <h1>Allay</h1>
-  <p><strong>Self-hosted Minecraft server management, built for control.</strong></p>
-  <p>Run, observe, configure, and protect Minecraft Java servers from one focused control panel.</p>
+  <p><strong>A self-hosted control panel for Minecraft Java servers.</strong></p>
+  <p>Run Paper and Vanilla servers on your own machine, with a live console, real-time metrics,<br>a file editor and scheduled backups. One Docker image, no configuration.</p>
 
   <p>
     <a href="https://github.com/pivattogui/allay/actions/workflows/ci.yml"><img src="https://github.com/pivattogui/allay/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-2563eb.svg" alt="License: AGPL-3.0"></a>
-    <img src="https://img.shields.io/badge/Elixir-1.18-4B275F.svg" alt="Elixir 1.18">
-    <img src="https://img.shields.io/badge/React-19-149ECA.svg" alt="React 19">
-    <img src="https://img.shields.io/badge/status-active%20development-f59e0b.svg" alt="Status: active development">
+    <a href="https://github.com/pivattogui/allay/pkgs/container/allay"><img src="https://img.shields.io/badge/ghcr.io-amd64%20%7C%20arm64-0a0a0a?logo=docker&logoColor=white" alt="Container image for amd64 and arm64"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0a0a0a" alt="License: AGPL-3.0"></a>
+    <a href="https://github.com/pivattogui/allay/stargazers"><img src="https://img.shields.io/github/stars/pivattogui/allay?style=flat&color=0a0a0a" alt="GitHub stars"></a>
+  </p>
+
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#screenshots">Screenshots</a> ·
+    <a href="#configuration">Configuration</a> ·
+    <a href="#how-it-works">How it works</a> ·
+    <a href="#development">Development</a>
   </p>
 </div>
 
-![Allay orchestration hero](docs/readme/assets/hero.webp)
+![Allay console for a running Paper server, with CPU, memory, players and uptime above the live log](docs/assets/console.webp)
+
+Allay replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts with a single web panel. Your worlds, backups and server JARs stay on infrastructure you control; Allay only adds the panel around them.
 
 > [!IMPORTANT]
-> Allay is under active development. Interfaces, deployment requirements, and persisted configuration may change before the first stable release.
+> Allay is in active development and has not reached a stable release. Interfaces and stored configuration may change between versions, so pin an image tag in production.
 
-## Why Allay
+## Quick start
 
-Minecraft administration often means combining shell sessions, process managers, file tools, backup scripts, and monitoring. Allay brings those responsibilities together while keeping the server and its data on infrastructure you control.
-
-It is designed for a **single Allay application node** and ships as one image. The Phoenix backend owns the local Java processes and filesystem and serves the React frontend, which communicates through REST and Phoenix Channels.
-
-![Allay server overview showing running, stopped, and starting servers](docs/readme/assets/servers-overview.webp)
-
-## Features
-
-- **Server lifecycle** — provision, start, stop, kill, migrate, and remove Vanilla or Paper servers.
-- **Live operations** — stream console logs, send commands, and inspect CPU, memory, and player metrics in real time.
-- **File management** — browse, edit, upload, download, rename, and remove files within a sandboxed server directory.
-- **Backups and restore** — create, download, restore, and retain manual or scheduled archives.
-- **Safe imports** — analyze uploaded archives, review detected content, and create a pre-import backup before extraction.
-- **Configuration** — manage JVM resources, Java versions, restart behavior, schedules, server metadata, and `server.properties`.
-- **Authentication** — protect both REST requests and server channels with database-backed bearer tokens.
-- **Runtime resilience** — supervise each Minecraft process through an isolated OTP subtree with readiness determined by RCON.
-
-## Product tour
-
-### Live console and metrics
-
-Follow startup output, server activity, resource usage, and connected players without leaving the control panel.
-
-![Allay live console with CPU, memory, player metrics, and server logs](docs/readme/assets/server-console.webp)
-
-### Files and configuration
-
-Inspect the server directory and edit supported configuration files from the browser. Filesystem operations are constrained to each server's managed root.
-
-![Allay file manager editing server.properties](docs/readme/assets/file-manager.webp)
-
-## Engineering highlights
-
-- A Phoenix 1.8 API provides explicit context boundaries for accounts, servers, backups, Minecraft integration, and runtime orchestration.
-- Each active server runs under its own OTP supervision tree; `ServerRuntime` owns the Java port while dedicated processes watch logs and sample metrics.
-- Per-server mutations are serialized with a fail-fast, reentrant operation lock while different servers remain concurrent.
-- Runtime state never depends directly on Ecto: persisted configuration is resolved into an `Allay.Runtime.Spec` before reaching the process layer.
-- Oban persists restart and backup schedules, while Phoenix PubSub carries node-local status, log, and metric events to Channels.
-- Path validation, streamed uploads, archive analysis, pre-import backups, and short-lived download tickets keep file operations behind the server context boundary.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  browser[Administrator browser]
-  players[Minecraft clients]
-
-  subgraph frontend[React application]
-    ui[Pages and components]
-    query[TanStack Query]
-    channel[Phoenix socket client]
-    ui --> query
-    ui --> channel
-  end
-
-  subgraph node[Single Allay application node]
-    api[Phoenix REST API]
-    sockets[Phoenix Channels]
-    contexts[Application contexts]
-    jobs[Oban workers]
-    runtime[Per-server OTP trees]
-    files[(Managed data directory)]
-    java[Java server processes]
-
-    api --> contexts
-    sockets --> contexts
-    contexts --> runtime
-    jobs --> contexts
-    contexts --> files
-    runtime --> java
-    runtime -. logs, metrics, status .-> sockets
-  end
-
-  postgres[(PostgreSQL)]
-
-  browser --> frontend
-  query --> api
-  channel --> sockets
-  contexts --> postgres
-  jobs --> postgres
-  players --> java
-```
-
-The runtime registry, process ownership, live events, metrics, and filesystem access are node-local. PostgreSQL stores users, tokens, server configuration, backup metadata, and Oban jobs; it is not included in Minecraft backups.
-
-## Technology
-
-| Area | Stack | Responsibility |
-|---|---|---|
-| Backend | Elixir 1.18, Phoenix 1.8, Ecto | REST API, authentication, persistence, and domain boundaries |
-| Runtime | OTP, Erlang Ports, RCON, Phoenix PubSub | Java process ownership, lifecycle, readiness, logs, and metrics |
-| Jobs | Oban | Durable backup and restart schedules |
-| Frontend | React 19, TypeScript, Vite | Browser application served by Phoenix |
-| Client state | TanStack Query, Zustand, Phoenix Channels | Server state, authentication, and live events |
-| Storage | PostgreSQL 17 and local filesystem | Configuration, jobs, server files, JARs, imports, and backups |
-| Delivery | Docker, GitHub Actions, GHCR | Multi-architecture image and continuous verification |
-
-## Getting started
-
-### Run with Docker Compose
-
-The stack needs only `compose.yaml`; cloning the repository is not required:
+All you need is Docker with Compose. Cloning the repository is not required:
 
 ```bash
 mkdir allay && cd allay
@@ -129,9 +38,53 @@ curl -fsSLO https://raw.githubusercontent.com/pivattogui/allay/main/compose.yaml
 docker compose up -d
 ```
 
-Open `http://localhost:8080` and create the initial administrator account. No configuration is required: Allay generates its signing secret on first boot, and PostgreSQL and application data persist in named volumes when the stack is stopped.
+Open <http://localhost:8080> and create the administrator account. Allay generates its own signing secret on first boot, and PostgreSQL plus all server data live in named volumes that survive `docker compose down`.
 
-Every setting is optional. To change one, download `.env.example` as `.env` next to `compose.yaml` and edit it:
+Create a server, accept the Minecraft EULA, press **Start**, and connect your game client to `<host>:25565`.
+
+> [!TIP]
+> The image ships Temurin 21 and 25, and Allay checks which Java a Minecraft version requires before it provisions anything. You don't need Java on the host.
+
+## Features
+
+**Servers**
+- Create **Paper** or **Vanilla** servers from any release, starting from a new world, an existing Allay backup, or an uploaded `.zip`/`.tar.gz` from another host.
+- Set world generation (seed, level type, structures) and gameplay (game mode, difficulty, max players, whitelist) before the first start.
+- Switch software or version later. Downgrades require confirmation, and the Nether, the End and custom-named worlds survive the move between Paper and Vanilla.
+
+**Operations**
+- Start, stop, restart or force-kill from the list or the server page. Readiness is confirmed over RCON, not guessed from log output.
+- Live console over WebSockets: follow the log and send commands as they run.
+- CPU, memory, players and uptime readings as soon as the console opens.
+- Automatic restart after a crash, with a retry limit, plus cron-style scheduled restarts in your time zone.
+
+**Files and configuration**
+- Browse, upload, download, rename and delete files, confined to the server's own directory.
+- Edit text files in the browser with line numbers, change marks and discard.
+- Edit `server.properties` through typed forms or as raw text, plus JVM memory, Java version, server icon and game rules.
+
+**Backups**
+- Back up on demand or on a schedule with retention, and skip scheduled backups when nobody has played since the last one.
+- Restore in place, download any archive, or create a new server from it.
+- Archives are analyzed before import: Allay detects the layout and suggests what to keep. Importing into an existing server takes a backup first and rolls back to it on failure.
+
+**Self-hosting**
+- One image for `linux/amd64` and `linux/arm64`: Phoenix API, web app and Java runtimes together, with database migrations run at startup.
+- Session tokens stored in the database, rate-limited sign-in, and a CLI password reset.
+
+## Screenshots
+
+![Server list with three servers, their state, software, port, memory and uptime](docs/assets/servers.webp)
+
+| Create a server | Edit files in the browser |
+|---|---|
+| ![New server form with new world, backup and archive sources](docs/assets/create-server.webp) | ![File manager with server.properties open in the editor](docs/assets/file-editor.webp) |
+| **Back up and restore** | **Configure without SSH** |
+| ![Backups page with the automatic schedule and the archive list](docs/assets/backups.webp) | ![Server settings with identity, resources, version and automation sections](docs/assets/settings.webp) |
+
+## Configuration
+
+Every setting is optional. To change one, download `.env.example` as `.env` next to `compose.yaml`, edit it and run `docker compose up -d` again:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example -o .env
@@ -139,88 +92,106 @@ curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example 
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLAY_VERSION` | `latest` | Image tag; pin a release in production |
-| `ALLAY_HTTP_PORT` | `8080` | Host port for the control panel |
-| `ALLAY_ORIGIN` | Empty | Public browser origin; required only behind a TLS-terminating reverse proxy (e.g. `https://allay.example`) |
-| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Host TCP ports published for managed Minecraft servers |
-| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone used to evaluate scheduled restarts |
+| `ALLAY_VERSION` | `latest` | Image tag. Pin one in production. |
+| `ALLAY_HTTP_PORT` | `8080` | Host port for the panel. |
+| `ALLAY_ORIGIN` | empty | Public URL, needed only behind a TLS-terminating reverse proxy (e.g. `https://allay.example`). |
+| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | TCP port range published for Minecraft servers. |
+| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone for scheduled restarts. |
 
-Stop the stack without deleting its data:
+> [!NOTE]
+> PostgreSQL holds accounts, server settings and schedules; Minecraft backups don't include it. Back up the `postgres_data` volume separately if you need that state.
 
-```bash
-docker compose down
-```
+<details>
+<summary><strong>Running the image without Compose</strong></summary>
 
-To change the administrator password, use **Change password** in the sidebar. If the password is lost, reset it from the host; every session is signed out:
+`ghcr.io/pivattogui/allay` listens on port `4000` and needs only a PostgreSQL URL.
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | required | PostgreSQL connection URL. |
+| `SECRET_KEY_BASE` | generated into `DATA_DIR` | Phoenix signing secret. |
+| `ALLAY_ORIGIN` | unset | Public URL behind a TLS-terminating proxy. |
+| `DATA_DIR` | `/app/data` | Servers, backups, imports, cached JARs and the generated secret. |
+| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Port range offered to new servers. |
+| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone for scheduled restarts. |
+| `ALLAY_TRUST_PROXY_HEADERS` | `false` | Trust `X-Real-IP` for sign-in throttling. Enable only when Allay is reachable solely through a trusted proxy. |
+| `POOL_SIZE` | `10` | Database connection pool size. |
+| `PORT` | `4000` | HTTP port. |
+
+</details>
+
+<details>
+<summary><strong>Resetting a lost administrator password</strong></summary>
+
+Change the password from the account menu while signed in. If it is lost, reset it from the host; every session is signed out:
 
 ```bash
 docker compose exec allay bin/allay eval 'Allay.Release.reset_password("admin", "new-password")'
 ```
 
-### Image reference
+</details>
 
-`ghcr.io/pivattogui/allay` contains the Phoenix release, the frontend build, and Temurin 21 and 25. It runs database migrations before starting and listens on port `4000`. When running it without Compose, these environment variables apply:
+## How it works
 
-| Variable | Default | Description |
-|---|---|---|
-| `DATABASE_URL` | Required | PostgreSQL connection URL |
-| `SECRET_KEY_BASE` | Generated into `DATA_DIR` | Phoenix signing secret |
-| `ALLAY_ORIGIN` | Unset | Public browser origin, needed behind a TLS-terminating proxy |
-| `DATA_DIR` | `/app/data` | Root for servers, backups, imports, cached JARs, and the generated secret |
-| `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Allocatable Minecraft TCP port range |
-| `ALLAY_TIMEZONE` | `Etc/UTC` | IANA time zone for scheduled restarts |
-| `ALLAY_TRUST_PROXY_HEADERS` | `false` | Use `X-Real-IP` as the client address for login throttling; enable only when Allay is reachable solely through a trusted proxy |
-| `POOL_SIZE` | `10` | Ecto connection pool size |
-| `PORT` | `4000` | HTTP port |
+Allay is an Elixir/Phoenix application that owns the Java processes and their files, and a React app that Phoenix serves from the same origin.
+
+```mermaid
+flowchart LR
+  browser[Browser] -->|REST + WebSocket| phoenix
+
+  subgraph node[Allay container]
+    phoenix[Phoenix API and Channels] --> contexts[Domain contexts]
+    oban[Oban schedules] --> contexts
+    contexts --> runtime[One OTP tree per server]
+    runtime --> java[Java server process]
+    runtime -. logs, metrics, state .-> phoenix
+    contexts --> files[(Data volume)]
+  end
+
+  contexts --> postgres[(PostgreSQL)]
+  players[Minecraft clients] --> java
+```
+
+- Each running server gets its own OTP supervision tree: one process owns the Java port, one tails the log, one samples metrics. A crash stays inside that tree.
+- Operations on the same server are serialized by a fail-fast lock, so a backup can't race a restart; different servers stay fully concurrent.
+- The runtime receives a resolved spec and never reads the database, which keeps process management testable without PostgreSQL.
+- Oban persists backup and restart schedules; Phoenix PubSub carries status, log and metric events to the browser.
+
+| Layer | Stack |
+|---|---|
+| Backend | Elixir 1.18, Phoenix 1.8, Ecto, Oban, OTP |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, Zustand, Tailwind CSS |
+| Storage | PostgreSQL 17 and the local filesystem |
+| Delivery | Docker, GitHub Actions, GitHub Container Registry |
 
 ## Development
 
-### Requirements
-
-- Erlang/OTP, Elixir, Node.js, pnpm, and Java as pinned in [`.tool-versions`](.tool-versions); asdf and mise read it directly
-- Docker, for the development PostgreSQL
-
-### Run locally
+Toolchain versions (Erlang, Elixir, Node.js, pnpm and Java) are pinned in [`.tool-versions`](.tool-versions), which asdf and mise read directly. Docker runs the development database.
 
 ```bash
 make setup    # PostgreSQL from compose.dev.yaml, mix setup, pnpm install
 make server   # Phoenix on http://localhost:4000
-make web      # in a second terminal: Vite on http://localhost:5173
+make web      # second terminal: Vite on http://localhost:5173
 ```
 
-Open `http://localhost:5173` and create the initial administrator account. Vite proxies `/api` and `/socket` to Phoenix, so development uses the same single-origin paths as production. Optional backend settings for native development are listed in [`server/.env.example`](server/.env.example).
-
-### Verify
+Open <http://localhost:5173>. Vite proxies `/api` and `/socket` to Phoenix, so development uses the same single-origin paths as production. Optional backend settings are listed in [`server/.env.example`](server/.env.example).
 
 ```bash
-make check    # mix check, pnpm lint, pnpm test, pnpm build
+make check    # mix check, pnpm lint, pnpm test, pnpm build (what CI runs)
 make image    # build the release image locally
 ```
 
-Backend changes must preserve the public context boundaries described in `AGENTS.md`.
-
-## Repository structure
-
 ```text
 allay/
-├── server/           Phoenix API, persistence, jobs, and Minecraft runtime
-├── web/              React browser application
-├── Dockerfile        Single release image (frontend build + Phoenix release + Java)
+├── server/           Phoenix API, persistence, jobs and the Minecraft runtime
+├── web/              React app, served by Phoenix in production
+├── Dockerfile        Single release image: web build, Phoenix release and Java
 ├── compose.yaml      Self-hosted installation
-├── compose.dev.yaml  PostgreSQL for local development
-├── Makefile          Development shortcuts
-└── .tool-versions    Toolchain versions shared by development, CI, and the image
+└── compose.dev.yaml  PostgreSQL for local development
 ```
 
-## Contributing
+Architecture rules and conventions for contributors are in [`AGENTS.md`](AGENTS.md).
 
-Issues and focused pull requests are welcome. Before submitting a change:
+---
 
-1. Keep code, identifiers, comments, documentation, and commit messages in English.
-2. Add or update tests for changed behavior.
-3. Run the complete verification commands above.
-4. Describe the motivation and operational impact of the change.
-
-## License
-
-Allay is available under the [GNU Affero General Public License v3.0](LICENSE).
+<sub>Allay is not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Studios.</sub>
