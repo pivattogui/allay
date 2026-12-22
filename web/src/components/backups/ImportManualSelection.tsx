@@ -2,6 +2,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DialogBody, DialogFooter } from '@/components/ui/dialog'
+import { Icon } from '@/components/ui/icon'
 import type { ImportAnalysis, ImportSelection } from '@/lib/api'
 
 interface ImportManualSelectionProps {
@@ -95,65 +97,72 @@ export function ImportManualSelection({ analysis, onConfirm, onBack, loading }: 
   }, [selectedCategories, analysis.categories, onConfirm])
 
   return (
-    <div className="space-y-4">
-      {/* Preset buttons */}
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map(({ key, label }) => (
-          <Button key={key} variant="outline" size="sm" onClick={() => applyPreset(key)} disabled={loading}>
-            {label}
-          </Button>
-        ))}
-      </div>
+    <>
+      <DialogBody>
+        <div className="flex flex-wrap gap-2">
+          {PRESETS.map(({ key, label }) => (
+            <Button key={key} onClick={() => applyPreset(key)} disabled={loading}>
+              {label}
+            </Button>
+          ))}
+        </div>
 
-      {/* Category tree */}
-      <div className="rounded-lg border divide-y max-h-64 overflow-y-auto">
-        {nonEmptyCategories.map((cat) => (
-          <div key={cat}>
-            <div className="flex items-center gap-2 px-3 py-2 hover:bg-muted/50">
-              <Checkbox
-                checked={selectedCategories.has(cat)}
-                onCheckedChange={() => toggleCategory(cat)}
-                disabled={loading}
-              />
-              <button
-                type="button"
-                className="flex items-center gap-1 flex-1 text-left text-sm"
-                onClick={() => toggleExpanded(cat)}
-              >
-                {expandedCategories.has(cat) ? (
-                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-                )}
-                <span className="font-medium">{CATEGORY_LABELS[cat]}</span>
-                <span className="text-muted-foreground ml-1">({analysis.categories[cat].length})</span>
-              </button>
-            </div>
-            {expandedCategories.has(cat) && (
-              <div className="pl-10 pb-2 space-y-0.5">
-                {analysis.categories[cat].map((entry) => (
-                  <p key={entry} className="text-xs text-muted-foreground truncate py-0.5">
-                    {entry}
-                  </p>
-                ))}
+        <div className="max-h-64 divide-y divide-border overflow-y-auto overscroll-contain rounded-card border border-border">
+          {nonEmptyCategories.map((cat) => (
+            <div key={cat}>
+              <div className="flex items-center gap-3 px-3 py-2 hover:bg-hover">
+                <Checkbox
+                  checked={selectedCategories.has(cat)}
+                  onCheckedChange={() => toggleCategory(cat)}
+                  disabled={loading}
+                  aria-label={CATEGORY_LABELS[cat]}
+                />
+                <button
+                  type="button"
+                  className="flex flex-1 items-center gap-1.5 rounded-xs text-left text-14"
+                  onClick={() => toggleExpanded(cat)}
+                  aria-expanded={expandedCategories.has(cat)}
+                >
+                  <Icon
+                    glyph={expandedCategories.has(cat) ? ChevronDown : ChevronRight}
+                    size={14}
+                    className="text-muted"
+                  />
+                  <span className="font-medium text-text">{CATEGORY_LABELS[cat]}</span>
+                  <span className="font-mono text-12 text-faint">{analysis.categories[cat].length}</span>
+                </button>
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+              {expandedCategories.has(cat) && (
+                <div className="flex flex-col gap-0.5 pb-2 pl-12">
+                  {analysis.categories[cat].map((entry) => (
+                    <p key={entry} className="truncate font-mono text-12 text-muted">
+                      {entry}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </DialogBody>
 
-      {/* Footer */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{selectedCount} items selected</p>
+      <DialogFooter className="justify-between">
+        <p className="font-mono text-13 text-muted">{selectedCount} items selected</p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onBack} disabled={loading}>
+          <Button variant="ghost" size="lg" onClick={onBack} disabled={loading}>
             Back
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={loading || selectedCount === 0}>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={handleConfirm}
+            disabled={selectedCount === 0}
+            isLoading={loading}
+          >
             Import selection
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   )
 }

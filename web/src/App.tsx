@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
-import { AppLayout } from './components/layout/AppLayout'
+import { AppShell } from './components/layout/AppShell'
 import { useAuthStore } from './stores'
 
 // Route-level code splitting: each page (and the heavy editors/charts it
@@ -15,11 +15,9 @@ const SetupPage = lazy(() => import('./pages/SetupPage').then((m) => ({ default:
 
 function PageSpinner() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <span className="text-sm text-muted-foreground">Loading...</span>
-      </div>
+    <div role="status" className="flex h-full min-h-dvh items-center justify-center bg-bg md:min-h-0">
+      <span className="size-5 animate-spin rounded-full border-2 border-border-strong border-t-text" />
+      <span className="sr-only">Loading</span>
     </div>
   )
 }
@@ -37,18 +35,7 @@ function App() {
 
   return (
     <>
-      <Toaster
-        position="top-right"
-        richColors
-        closeButton
-        theme="dark"
-        toastOptions={{
-          style: {
-            background: 'hsl(0 0% 4%)',
-            border: '1px solid hsl(0 0% 14%)',
-          },
-        }}
-      />
+      <Toaster position="top-right" richColors closeButton theme="dark" />
       <Suspense fallback={<PageSpinner />}>
         <Routes>
           {setupRequired ? (
@@ -63,23 +50,18 @@ function App() {
             </>
           ) : (
             <>
-              {/* Redirect root to /servers */}
               <Route path="/" element={<Navigate to="/servers" replace />} />
 
-              {/* App layout with sidebar */}
-              <Route element={<AppLayout />}>
+              <Route element={<AppShell />}>
                 <Route path="/servers" element={<ServersPage />} />
+                <Route path="/servers/new" element={<CreateServerPage />} />
                 <Route path="/servers/:id" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/console" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/backups" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/files" element={<ServerDetailPage />} />
+                <Route path="/servers/:id/settings" element={<ServerDetailPage />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
-
-              {/* Create server (full page, no sidebar) */}
-              <Route path="/servers/new" element={<CreateServerPage />} />
-
-              {/* 404 */}
-              <Route path="*" element={<NotFoundPage />} />
             </>
           )}
         </Routes>

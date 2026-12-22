@@ -1,9 +1,13 @@
-import { FileArchive, Globe, Package } from 'lucide-react'
+import { FileArchive, Globe, Package, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DialogBody, DialogFooter } from '@/components/ui/dialog'
+import { Icon } from '@/components/ui/icon'
 import type { ImportAnalysis } from '@/lib/api'
+import { formatBytes } from '@/lib/format'
 
 interface ImportSuggestionProps {
   analysis: ImportAnalysis
+  fileName?: string
   onAcceptPreset: () => void
   onManualSelect: () => void
   loading?: boolean
@@ -52,32 +56,43 @@ const PRESET_LABELS = {
   'all-except-jars': 'Import all (except JARs)',
 } as const
 
-export function ImportSuggestion({ analysis, onAcceptPreset, onManualSelect, loading }: ImportSuggestionProps) {
+export function ImportSuggestion({
+  analysis,
+  fileName,
+  onAcceptPreset,
+  onManualSelect,
+  loading,
+}: ImportSuggestionProps) {
   const typeConfig = TYPE_CONFIG[analysis.detectedType]
-  const Icon = typeConfig.icon
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-3 rounded-lg border p-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <Icon className="h-5 w-5 text-muted-foreground" />
+    <>
+      <DialogBody className="pb-[2.125rem]">
+        <div className="flex gap-3 rounded-card border border-border bg-well px-4 pt-4 pb-[1.0625rem]">
+          <Icon glyph={typeConfig.icon} size={20} className="mt-0.5 text-text-2" />
+          <div className="flex min-w-0 flex-col">
+            <p className="text-16 leading-[1.3] font-medium text-text">{typeConfig.title}</p>
+            <p className="text-14 text-muted">{typeConfig.getDescription(analysis)}</p>
+            <p className="mt-2.5 flex flex-wrap gap-x-6 font-mono text-13 text-muted">
+              {fileName && <span className="min-w-0 truncate">{fileName}</span>}
+              <span>{formatBytes(analysis.totalSize)}</span>
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="font-medium text-foreground">{typeConfig.title}</p>
-          <p className="text-sm text-muted-foreground mt-0.5">{typeConfig.getDescription(analysis)}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
+        <p className="flex items-center gap-2 text-13 text-muted">
+          <Icon glyph={ShieldCheck} />A pre-import backup of the current server is created first.
+        </p>
+      </DialogBody>
+      <DialogFooter>
+        <Button size="lg" onClick={onManualSelect} disabled={loading}>
+          Choose manually
+        </Button>
         {analysis.suggestedPreset && (
-          <Button onClick={onAcceptPreset} disabled={loading} className="w-full">
+          <Button variant="primary" size="lg" onClick={onAcceptPreset} isLoading={loading}>
             {PRESET_LABELS[analysis.suggestedPreset]}
           </Button>
         )}
-        <Button variant="outline" onClick={onManualSelect} disabled={loading} className="w-full">
-          Choose manually
-        </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   )
 }

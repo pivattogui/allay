@@ -1,37 +1,24 @@
+import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
 import { Check } from 'lucide-react'
-import * as React from 'react'
-
+import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
+import { Icon } from './icon'
 
-interface CheckboxProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> {
-  checked?: boolean
-  onCheckedChange?: (checked: boolean) => void
+export function Checkbox({ className, ...props }: ComponentProps<typeof CheckboxPrimitive.Root>) {
+  return (
+    <CheckboxPrimitive.Root
+      className={cn(
+        'peer grid size-[1.125rem] shrink-0 place-items-center rounded-xs border border-border-strong bg-well',
+        'transition-colors duration-fast hover:border-muted',
+        'data-[state=checked]:border-text data-[state=checked]:bg-text data-[state=checked]:text-black',
+        'disabled:cursor-not-allowed disabled:border-border',
+        className,
+      )}
+      {...props}
+    >
+      <CheckboxPrimitive.Indicator>
+        <Icon glyph={Check} emphasis="medium" size={14} />
+      </CheckboxPrimitive.Indicator>
+    </CheckboxPrimitive.Root>
+  )
 }
-
-const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
-  ({ className, checked, onCheckedChange, ...props }, ref) => {
-    return (
-      // biome-ignore lint/a11y/useSemanticElements: a styled button with role="checkbox" and aria-checked (the Radix/shadcn pattern) keeps the custom check icon; a native input cannot render it
-      <button
-        ref={ref}
-        type="button"
-        role="checkbox"
-        aria-checked={checked}
-        className={cn(
-          'peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow',
-          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-          'disabled:cursor-not-allowed disabled:opacity-50',
-          checked && 'bg-primary text-primary-foreground',
-          className,
-        )}
-        onClick={() => onCheckedChange?.(!checked)}
-        {...props}
-      >
-        {checked && <Check className="h-3 w-3 mx-auto" />}
-      </button>
-    )
-  },
-)
-Checkbox.displayName = 'Checkbox'
-
-export { Checkbox }

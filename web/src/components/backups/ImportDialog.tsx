@@ -1,10 +1,12 @@
-import { FileArchive, Loader2 } from 'lucide-react'
+import { FileArchive, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Icon } from '@/components/ui/icon'
 import { Progress } from '@/components/ui/progress'
 import { useAnalyzeImport, useExecuteImport } from '@/hooks/useImport'
 import type { ImportAnalysis, ImportSelection } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { ImportDropZone } from './ImportDropZone'
 import { ImportManualSelection } from './ImportManualSelection'
 import { ImportSuggestion } from './ImportSuggestion'
@@ -18,10 +20,17 @@ interface ImportDialogProps {
 
 type FlowState = 'upload' | 'analyzing' | 'review' | 'manual' | 'importing'
 
+const steps = [
+  { label: 'Upload', states: ['upload'] },
+  { label: 'Analyze', states: ['analyzing'] },
+  { label: 'Review', states: ['review', 'manual'] },
+  { label: 'Import', states: ['importing'] },
+] as const satisfies readonly { label: string; states: readonly FlowState[] }[]
+
 export function ImportDialog({ serverId, open, onOpenChange, initialFile }: ImportDialogProps) {
   const [state, setState] = useState<FlowState>('upload')
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
-  const [uploadFileName, setUploadFileName] = useState<string | null>(null)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [analysis, setAnalysis] = useState<ImportAnalysis | null>(null)
 
   const analyzeMutation = useAnalyzeImport(serverId)
@@ -30,7 +39,7 @@ export function ImportDialog({ serverId, open, onOpenChange, initialFile }: Impo
   const reset = useCallback(() => {
     setState('upload')
     setUploadProgress(null)
-    setUploadFileName(null)
+    setUploadFile(null)
     setAnalysis(null)
   }, [])
 
@@ -45,7 +54,7 @@ export function ImportDialog({ serverId, open, onOpenChange, initialFile }: Impo
   const handleFileSelected = useCallback(
     async (file: File) => {
       setState('analyzing')
-      setUploadFileName(file.name)
+      setUploadFile(file)
       setUploadProgress(0)
       try {
         const result = await analyzeMutation.mutateAsync({
@@ -100,59 +109,83 @@ export function ImportDialog({ serverId, open, onOpenChange, initialFile }: Impo
     handleExecute({ preset: analysis.suggestedPreset, include: [], exclude: [] })
   }, [analysis, handleExecute])
 
+  const activeStep = steps.findIndex((step) => (step.states as readonly FlowState[]).includes(state))
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Import</DialogTitle>
-          <DialogDescription>
+      <DialogContent width="md">
+        <DialogHeader className="pb-[1.125rem]">
+          <DialogTitle>Import archive</DialogTitle>
+          <DialogDescription className="sr-only">
             {state === 'upload' && 'Upload a world or server backup archive'}
             {state === 'analyzing' && 'Uploading and analyzing...'}
             {state === 'review' && 'Review detected contents'}
             {state === 'manual' && 'Select what to import'}
             {state === 'importing' && 'Importing...'}
           </DialogDescription>
+          <ol aria-label="Import steps" className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+            {steps.map((step, index) => (
+              <li
+                key={step.label}
+                aria-current={index === activeStep ? 'step' : undefined}
+                className={cn(
+                  'flex items-baseline gap-1.5 text-13',
+                  index === activeStep ? 'font-medium text-text' : 'text-muted',
+                )}
+              >
+                <span className="font-mono text-12 text-faint">{index + 1}</span>
+                {step.label}
+              </li>
+            ))}
+          </ol>
         </DialogHeader>
 
-        {state === 'upload' && <ImportDropZone onFileSelected={handleFileSelected} uploadProgress={null} />}
+        <div className="border-t border-border">
+          {state === 'upload' && (
+            <DialogBody>
+              <ImportDropZone onFileSelected={handleFileSelected} uploadProgress={null} />
+            </DialogBody>
+          )}
 
-        {state === 'analyzing' && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-lg border p-4">
-              <FileArchive className="h-5 w-5 text-muted-foreground shrink-0" />
-              <p className="text-sm font-medium truncate">{uploadFileName}</p>
-            </div>
-            <Progress value={uploadProgress ?? 0} className="h-2" />
-            <p className="text-xs text-muted-foreground text-center">
-              {(uploadProgress ?? 0) < 100 ? `Uploading... ${uploadProgress ?? 0}%` : 'Analyzing contents...'}
-            </p>
-          </div>
-        )}
+          {state === 'analyzing' && (
+            <DialogBody>
+              <div className="flex items-center gap-3 rounded-card border border-border bg-well px-4 py-3">
+                <Icon glyph={FileArchive} className="text-muted" />
+                <p className="min-w-0 truncate font-mono text-13 text-text">{uploadFile?.name}</p>
+              </div>
+              <Progress value={uploadProgress ?? 0} label="Upload progress" />
+              <p className="text-13 text-muted">
+                {(uploadProgress ?? 0) < 100 ? `Uploading... ${uploadProgress ?? 0}%` : 'Analyzing contents...'}
+              </p>
+            </DialogBody>
+          )}
 
-        {state === 'review' && analysis && (
-          <ImportSuggestion
-            analysis={analysis}
-            onAcceptPreset={handleAcceptPreset}
-            onManualSelect={() => setState('manual')}
-            loading={executeMutation.isPending}
-          />
-        )}
+          {state === 'review' && analysis && (
+            <ImportSuggestion
+              analysis={analysis}
+              fileName={uploadFile?.name}
+              onAcceptPreset={handleAcceptPreset}
+              onManualSelect={() => setState('manual')}
+              loading={executeMutation.isPending}
+            />
+          )}
 
-        {state === 'manual' && analysis && (
-          <ImportManualSelection
-            analysis={analysis}
-            onConfirm={handleExecute}
-            onBack={() => setState('review')}
-            loading={executeMutation.isPending}
-          />
-        )}
+          {state === 'manual' && analysis && (
+            <ImportManualSelection
+              analysis={analysis}
+              onConfirm={handleExecute}
+              onBack={() => setState('review')}
+              loading={executeMutation.isPending}
+            />
+          )}
 
-        {state === 'importing' && (
-          <div className="flex flex-col items-center gap-3 py-6">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Creating pre-import backup and extracting files...</p>
-          </div>
-        )}
+          {state === 'importing' && (
+            <DialogBody className="flex-row items-center gap-3 py-8">
+              <Icon glyph={LoaderCircle} className="animate-spin text-muted" />
+              <p className="text-14 text-text-2">Creating pre-import backup and extracting files...</p>
+            </DialogBody>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )

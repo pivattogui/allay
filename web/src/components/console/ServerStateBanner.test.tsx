@@ -43,8 +43,7 @@ describe('ServerStateBanner', () => {
 
   it('renders crash banner with exit code', () => {
     render(<ServerStateBanner serverState="crashed" lastError="Process exited with code 1, signal null" logs={[]} />)
-    expect(screen.getByText('Server crashed')).toBeDefined()
-    expect(screen.getByText(/exit code 1/)).toBeDefined()
+    expect(screen.getByText('Crashed with exit code 1')).toBeDefined()
   })
 
   it('extracts error class from logs', () => {
@@ -58,6 +57,7 @@ describe('ServerStateBanner', () => {
     render(
       <ServerStateBanner serverState="crashed" lastError="Process exited with code 137, signal SIGKILL" logs={logs} />,
     )
-    expect(screen.getByText('exit code 137')).toBeDefined()
+    expect(screen.getByText(/with exit code 137$/)).toBeDefined()
+    expect(screen.queryByText('Something went wrong')).toBeNull()
   })
 })

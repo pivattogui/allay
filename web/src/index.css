@@ -1,252 +1,225 @@
+@import "@fontsource/host-grotesk/latin-400.css";
+@import "@fontsource/host-grotesk/latin-500.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-500.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-700.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /*
+   * Single dark theme. Colors are stored as RGB channels so Tailwind can apply
+   * alpha (`bg-text/10`); tailwind.config.js maps every token to a utility.
+   */
   :root {
-    /* Vercel-inspired Dark Theme - Single theme, no light mode */
-    --background: 0 0% 0%;
-    --foreground: 0 0% 98%;
+    --bg: 0 0 0;
+    --panel: 10 10 10;
+    --well: 5 5 5;
+    --hover: 20 20 20;
+    --raised: 26 26 26;
+    --border: 31 31 31;
+    --border-strong: 94 94 94;
+    --text: 237 237 237;
+    --text-2: 194 194 194;
+    --muted: 161 161 161;
+    --faint: 124 124 124;
+    --ok: 97 203 124;
+    --ok-soft: 22 37 25;
+    --ok-border: 36 69 44;
+    --bad: 246 109 103;
+    --bad-soft: 47 26 24;
+    --bad-border: 85 42 38;
+    /* Text on the solid danger button. */
+    --on-bad: 31 7 5;
+    /* Frame around the console capture on the sign-in plate. */
+    --frame: 42 42 42;
 
-    --card: 0 0% 4%;
-    --card-foreground: 0 0% 98%;
+    --font-sans: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
 
-    --popover: 0 0% 4%;
-    --popover-foreground: 0 0% 98%;
+    --sidebar-width: 15rem;
+    --sidebar-width-collapsed: 3.5rem;
 
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 0%;
-
-    --secondary: 0 0% 10%;
-    --secondary-foreground: 0 0% 98%;
-
-    --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 45%;
-
-    --accent: 0 0% 14%;
-    --accent-foreground: 0 0% 98%;
-
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 0 0% 14%;
-    --input: 0 0% 14%;
-    --ring: 0 0% 50%;
-
-    --radius: 0.5rem;
-
-    /* Status colors */
-    --success: 142 76% 36%;
-    --warning: 38 92% 50%;
-    --info: 217 91% 60%;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-
-  html {
     color-scheme: dark;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings:
-      "rlig" 1,
-      "calt" 1;
+    @apply bg-bg font-sans text-14 text-text antialiased;
   }
 
-  /* Custom scrollbar for dark theme */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
-  ::-webkit-scrollbar-track {
-    background: hsl(var(--background));
+  p {
+    text-wrap: pretty;
   }
 
-  ::-webkit-scrollbar-thumb {
-    background: hsl(var(--border));
-    border-radius: 4px;
+  ::selection {
+    background: rgb(var(--text));
+    color: rgb(var(--bg));
   }
 
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground));
+  /* Immediate, high-contrast ring for keyboard focus only. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--text));
+    outline-offset: 2px;
+  }
+
+  /* Numeric fields show units, not spinner arrows. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--faint));
+    opacity: 1;
+  }
+
+  * {
+    scrollbar-color: rgb(var(--border)) transparent;
+    scrollbar-width: thin;
+  }
+
+  /* Motion is feedback only; with reduced motion it is dropped, not slowed. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: must beat every utility and inline animation */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: must beat every utility and inline animation */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: staggered entrances appear at once, not one by one */
+      animation-delay: 0ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: must beat every utility and inline animation */
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-/* Vercel-style grid background with radial focus */
-.grid-background {
-  background:
-    radial-gradient(ellipse at center, hsl(0 0% 6% / 0.9) 0%, transparent 60%),
-    linear-gradient(to right, hsl(var(--border) / 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, hsl(var(--border) / 0.6) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    24px 24px,
-    24px 24px;
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* Glassmorphism card */
-.glass-card {
-  background: hsl(var(--card) / 0.6);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid hsl(var(--border) / 0.5);
-  box-shadow:
-    0 0 0 1px hsl(var(--border) / 0.05),
-    0 8px 40px -12px hsl(0 0% 0% / 0.6),
-    0 0 80px -20px hsl(0 0% 100% / 0.03);
-}
-
-/* Gradient border for login card */
-.login-card-border {
-  position: relative;
-}
-
-.login-card-border::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius);
-  padding: 1px;
-  background: linear-gradient(145deg, hsl(0 0% 25%) 0%, hsl(0 0% 12%) 50%, hsl(0 0% 25%) 100%);
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  opacity: 0.5;
-}
-
-/* Logo glow effect */
-.logo-glow {
-  filter: drop-shadow(0 0 24px hsl(0 0% 100% / 0.12));
-  transition: filter 0.4s ease;
-}
-
-.logo-glow:hover {
-  filter: drop-shadow(0 0 32px hsl(0 0% 100% / 0.2));
-}
-
-/* Elegant input focus */
-.input-elegant {
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.input-elegant:focus {
-  border-color: hsl(var(--foreground) / 0.25);
-  box-shadow:
-    0 0 0 3px hsl(var(--foreground) / 0.04),
-    0 0 24px -4px hsl(var(--foreground) / 0.08);
-}
-
-/* Elegant button hover */
-.btn-elegant {
-  transition:
-    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.2s ease;
-}
-
-.btn-elegant:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px hsl(0 0% 100% / 0.12);
-}
-
-.btn-elegant:active:not(:disabled) {
-  transform: translateY(0);
-  box-shadow: 0 2px 8px hsl(0 0% 100% / 0.08);
-}
-
-/* Fade up animation */
-@keyframes fade-up {
+/*
+ * Enter and exit keyframes write the individual `scale` and `translate`
+ * properties, so they compose with any Tailwind `transform` on the element
+ * instead of replacing it. Popovers scale from the Radix transform-origin
+ * variable that each component sets.
+ */
+@keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
   }
+}
+
+@keyframes fade-out {
   to {
-    opacity: 1;
-    transform: translateY(0);
+    opacity: 0;
   }
 }
 
-.animate-fade-up {
-  animation: fade-up 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-/* Staggered animation delay */
-.animate-delay-100 {
-  animation-delay: 100ms;
-  opacity: 0;
-}
-
-.animate-delay-200 {
-  animation-delay: 200ms;
-  opacity: 0;
-}
-
-/* Gradient border effect */
-.gradient-border {
-  position: relative;
-}
-
-.gradient-border::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(to bottom right, hsl(var(--border)), transparent, hsl(var(--border)));
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-/* Status indicator pulse animation */
-@keyframes pulse-success {
-  0%,
-  100% {
-    opacity: 1;
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
   }
+}
+
+@keyframes popover-out {
+  to {
+    opacity: 0;
+    scale: 0.99;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.99;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    translate: -100% 0;
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    translate: -100% 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    filter: blur(4px);
+  }
+}
+
+@keyframes state-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes skeleton-pulse {
   50% {
     opacity: 0.5;
   }
 }
 
-.status-pulse {
-  animation: pulse-success 2s ease-in-out infinite;
+[data-sonner-toaster][data-sonner-theme="dark"] {
+  --normal-bg: rgb(var(--raised));
+  --normal-border: rgb(var(--border));
+  --normal-text: rgb(var(--text));
+  --success-bg: rgb(var(--ok-soft));
+  --success-border: rgb(var(--ok-border));
+  --success-text: rgb(var(--ok));
+  --error-bg: rgb(var(--bad-soft));
+  --error-border: rgb(var(--bad-border));
+  --error-text: rgb(var(--bad));
+  --info-bg: rgb(var(--raised));
+  --info-border: rgb(var(--border));
+  --info-text: rgb(var(--text));
+  --border-radius: 0.625rem;
+  font-family: var(--font-sans);
 }
 
-/* Page transition */
-.page-enter {
-  opacity: 0;
-  transform: translateY(4px);
-}
-
-.page-enter-active {
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 150ms ease-out,
-    transform 150ms ease-out;
-}
-
-/* Console/Terminal styling */
-.console-text {
-  font-family: "SF Mono", "Fira Code", "Fira Mono", Menlo, Monaco, Consolas, monospace;
+/*
+ * iOS Safari zooms into any focused field under 16px. Unlayered and scoped
+ * under :root so it outranks the 14px utility on the same element.
+ */
+@media (max-width: 767px) {
+  :root :is(input, textarea, select) {
+    font-size: 1rem;
+  }
 }

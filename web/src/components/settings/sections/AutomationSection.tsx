@@ -1,13 +1,11 @@
-import { Clock, Loader2, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfig'
 import { useSystemInfo } from '@/hooks/useSystemInfo'
+import { SettingsActions, SwitchRow } from '../SettingsControls'
 
 interface AutomationSectionProps {
   serverId: string
@@ -58,6 +56,16 @@ export function AutomationSection({ serverId, config }: AutomationSectionProps) 
     parseInt(restartLimit, 10) !== config.restartLimit ||
     restartSchedule !== config.restartSchedule
 
+  const handleDiscard = () => {
+    setAutoStart(config.autoStart)
+    setAutoRestart(config.autoRestart)
+    setRestartLimit(config.restartLimit.toString())
+    setScheduleOption(initialScheduleOption(config.restartSchedule))
+    setCustomSchedule(
+      initialScheduleOption(config.restartSchedule) === CUSTOM_SCHEDULE ? (config.restartSchedule ?? '') : '',
+    )
+  }
+
   const handleSave = async () => {
     if (!hasChanges) return
 
@@ -86,63 +94,50 @@ export function AutomationSection({ serverId, config }: AutomationSectionProps) 
   }
 
   return (
-    <div className="space-y-6 pb-4">
-      {/* Auto-start Toggle */}
-      <div className="flex items-center justify-between space-x-4">
-        <div className="space-y-1 flex-1">
-          <Label htmlFor="auto-start" className="text-base">
-            Auto-start on Launch
-          </Label>
-          <p className="text-sm text-muted-foreground">Automatically start the server when the application launches</p>
-        </div>
-        <Switch id="auto-start" checked={autoStart} onCheckedChange={setAutoStart} disabled={updateConfig.isPending} />
-      </div>
-
-      {/* Auto-restart Toggle */}
-      <div className="flex items-center justify-between space-x-4">
-        <div className="space-y-1 flex-1">
-          <Label htmlFor="auto-restart" className="text-base">
-            Auto-restart on Crash
-          </Label>
-          <p className="text-sm text-muted-foreground">Automatically restart the server if it crashes unexpectedly</p>
-        </div>
-        <Switch
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-6">
+        <SwitchRow
+          id="auto-start"
+          label="Auto-start on Launch"
+          description="Automatically start the server when the application launches"
+          checked={autoStart}
+          onCheckedChange={setAutoStart}
+          disabled={updateConfig.isPending}
+        />
+        <SwitchRow
           id="auto-restart"
+          label="Auto-restart on Crash"
+          description="Automatically restart the server if it crashes unexpectedly"
           checked={autoRestart}
           onCheckedChange={setAutoRestart}
           disabled={updateConfig.isPending}
         />
       </div>
 
-      {/* Restart Limit */}
-      <div className="space-y-2">
-        <Label htmlFor="restart-limit" className="flex items-center gap-2">
-          <RotateCcw className="h-4 w-4" />
-          Restart Attempt Limit
-        </Label>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="restart-limit">Restart Attempt Limit</Label>
         <Input
           id="restart-limit"
           type="number"
+          inputMode="numeric"
           min="0"
           max={MAX_RESTART_LIMIT}
           value={restartLimit}
           onChange={(e) => setRestartLimit(e.target.value)}
           disabled={updateConfig.isPending}
+          aria-describedby="restart-limit-hint"
           className="w-32"
+          isMono
         />
-        <p className="text-xs text-muted-foreground">
+        <p id="restart-limit-hint" className="text-12 text-faint">
           Maximum restart attempts within 10 minutes before giving up (0-{MAX_RESTART_LIMIT})
         </p>
       </div>
 
-      {/* Restart Schedule */}
-      <div className="space-y-2">
-        <Label htmlFor="restart-schedule" className="flex items-center gap-2">
-          <Clock className="h-4 w-4" />
-          Scheduled Restart
-        </Label>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="restart-schedule">Scheduled Restart</Label>
         <Select value={scheduleOption} onValueChange={setScheduleOption}>
-          <SelectTrigger id="restart-schedule" className="w-full">
+          <SelectTrigger id="restart-schedule">
             <SelectValue placeholder="Select schedule" />
           </SelectTrigger>
           <SelectContent>
@@ -163,11 +158,11 @@ export function AutomationSection({ serverId, config }: AutomationSectionProps) 
             value={customSchedule}
             onChange={(e) => setCustomSchedule(e.target.value)}
             disabled={updateConfig.isPending}
-            className="font-mono text-sm"
+            isMono
           />
         )}
 
-        <p className="text-xs text-muted-foreground">
+        <p className="text-12 text-faint">
           {scheduleOption === NO_SCHEDULE
             ? 'No scheduled restarts'
             : isCustomSchedule
@@ -177,17 +172,12 @@ export function AutomationSection({ serverId, config }: AutomationSectionProps) 
         </p>
       </div>
 
-      {/* Save Button */}
-      <Button onClick={handleSave} disabled={!hasChanges || updateConfig.isPending}>
-        {updateConfig.isPending ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            Saving...
-          </>
-        ) : (
-          'Save Changes'
-        )}
-      </Button>
+      <SettingsActions
+        hasChanges={hasChanges}
+        isSaving={updateConfig.isPending}
+        onSave={handleSave}
+        onDiscard={handleDiscard}
+      />
     </div>
   )
 }

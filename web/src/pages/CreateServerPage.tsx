@@ -1,28 +1,38 @@
-import { ArrowLeft, Loader2, Server } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import { Page, PageHeader, pageGutter } from '@/components/layout/Page'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, Label } from '@/components/ui/label'
+import { RadioCard } from '@/components/ui/radio-card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useCreateServer } from '@/hooks/useServerActions'
+import { useServers } from '@/hooks/useServers'
 import { maxServerRamMb, SERVER_RAM_LIMIT_MB } from '@/hooks/useSystemInfo'
 import { fetchSystemInfo, fetchSystemServerTypes, fetchSystemVersions } from '@/lib/api'
+import { formatServerType } from '@/lib/format'
+import { serverPath } from '@/lib/serverRoutes'
+import { cn } from '@/lib/utils'
 
 interface ServerType {
   id: string
   name: string
 }
 
+// The API lists types by id and name only; the one-line pitch is UI copy.
+const serverTypeDescriptions: Record<string, string> = {
+  paper: 'Runs plugins, tuned for performance',
+  vanilla: 'The official server, unmodified',
+}
+
 export function CreateServerPage() {
   const navigate = useNavigate()
   const createServerMutation = useCreateServer()
+  const { data: existingServers } = useServers()
 
-  // Form state
   const [name, setName] = useState('')
   const [type, setType] = useState('')
   const [version, setVersion] = useState('')
@@ -30,55 +40,61 @@ export function CreateServerPage() {
   const [ramMin, setRamMin] = useState('1024')
   const [ramMax, setRamMax] = useState('2048')
 
-  // Port range from system config
   const [portRange, setPortRange] = useState({ min: 25565, max: 25575 })
   const [ramLimit, setRamLimit] = useState(SERVER_RAM_LIMIT_MB)
   const [isEulaAccepted, setIsEulaAccepted] = useState(false)
 
-  // Server types fetched from API
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
   const [loadingTypes, setLoadingTypes] = useState(true)
-
-  // Versions fetched from API
   const [availableVersions, setAvailableVersions] = useState<string[]>([])
   const [loadingVersions, setLoadingVersions] = useState(false)
+  const [hasPortSuggestion, setHasPortSuggestion] = useState(false)
+  const [isSystemInfoLoaded, setIsSystemInfoLoaded] = useState(false)
 
   const loading = createServerMutation.isPending
 
-  // Fetch port range on mount
   useEffect(() => {
-    const loadPortRange = async () => {
+    const loadSystemInfo = async () => {
       try {
         const data = await fetchSystemInfo()
-        if (data.portRange) {
-          setPortRange(data.portRange)
-          setPort(String(data.portRange.min))
-        }
+        if (data.portRange) setPortRange(data.portRange)
         setRamLimit(maxServerRamMb(data.totalRamMb))
-      } catch (_err) {}
+      } catch (_err) {
+      } finally {
+        setIsSystemInfoLoaded(true)
+      }
     }
-    loadPortRange()
+    loadSystemInfo()
   }, [])
 
-  // Fetch server types on mount
+  // Suggest the first port in the range that no server uses yet.
+  useEffect(() => {
+    if (hasPortSuggestion || !existingServers || !isSystemInfoLoaded) return
+    const usedPorts = new Set(existingServers.map((server) => server.port))
+    for (let candidate = portRange.min; candidate <= portRange.max; candidate++) {
+      if (!usedPorts.has(candidate)) {
+        setPort(String(candidate))
+        break
+      }
+    }
+    setHasPortSuggestion(true)
+  }, [existingServers, portRange, hasPortSuggestion, isSystemInfoLoaded])
+
   useEffect(() => {
     const fetchTypes = async () => {
       try {
         const types = await fetchSystemServerTypes()
-        setServerTypes(types || [])
-        if (types?.length > 0) {
-          setType(types[0].id)
-        }
+        const ordered = [...(types || [])].sort((a, b) => (a.id === 'paper' ? -1 : b.id === 'paper' ? 1 : 0))
+        setServerTypes(ordered)
+        if (ordered.length > 0) setType(ordered[0].id)
       } catch (_err) {
       } finally {
         setLoadingTypes(false)
       }
     }
-
     fetchTypes()
   }, [])
 
-  // Fetch versions when type changes
   useEffect(() => {
     if (!type) return
 
@@ -88,20 +104,17 @@ export function CreateServerPage() {
       try {
         const versions = await fetchSystemVersions(type)
         setAvailableVersions(versions || [])
-        if (versions?.length > 0) {
-          setVersion(versions[0])
-        }
+        if (versions?.length > 0) setVersion(versions[0])
       } catch (_err) {
         setAvailableVersions([])
       } finally {
         setLoadingVersions(false)
       }
     }
-
     fetchVersions()
   }, [type])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
 
     if (!name.trim()) {
@@ -138,7 +151,7 @@ export function CreateServerPage() {
     }
 
     try {
-      await createServerMutation.mutateAsync({
+      const created = await createServerMutation.mutateAsync({
         name: name.trim(),
         type,
         version,
@@ -148,200 +161,191 @@ export function CreateServerPage() {
         eulaAccepted: isEulaAccepted,
       })
       toast.success('Server created successfully')
-      navigate('/servers')
+      navigate(serverPath(created.id))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to create server')
     }
   }
 
   return (
-    <div className="min-h-full bg-background">
-      {/* Header */}
-      <div className="border-b border-border bg-background">
-        <div className="px-6 py-4">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="sm" onClick={() => navigate('/servers')} className="text-muted-foreground">
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              Servers
-            </Button>
-            <Separator orientation="vertical" className="h-6" />
-            <h1 className="text-lg font-semibold text-foreground">Create New Server</h1>
+    <Page>
+      <PageHeader
+        title="New server"
+        description={
+          <p className="-mt-1 text-16 text-muted">
+            Allay downloads the server software and keeps its files in the data directory.
+          </p>
+        }
+        className="pb-7"
+      />
+      <form onSubmit={handleSubmit} className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-7 pb-16', pageGutter)}>
+        <FormSection title="Identity">
+          <Field
+            label="Name"
+            htmlFor="name"
+            hint="Shown in the list and the console. You can rename it later."
+            hintId="name-hint"
+          >
+            <Input
+              id="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="My Minecraft Server"
+              aria-describedby="name-hint"
+              required
+              disabled={loading}
+            />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Software">
+          <fieldset className="flex flex-col gap-2" aria-busy={loadingTypes}>
+            <legend className="sr-only">Server type</legend>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+              {loadingTypes
+                ? ['first', 'second'].map((key) => <Skeleton key={key} className="h-[4.75rem] rounded-card" />)
+                : serverTypes.map((serverType) => (
+                    <RadioCard
+                      key={serverType.id}
+                      name="type"
+                      value={serverType.id}
+                      checked={type === serverType.id}
+                      onSelect={setType}
+                      title={serverType.name}
+                      description={serverTypeDescriptions[serverType.id]}
+                      disabled={loading}
+                    />
+                  ))}
+            </div>
+          </fieldset>
+          <Field
+            label="Version"
+            htmlFor="version"
+            hint={type ? `Latest ${formatServerType(type)} build listed first.` : undefined}
+            hintId="version-hint"
+          >
+            <Select
+              value={version || undefined}
+              // Inside a form, Radix echoes '' from its hidden native select before the options mount.
+              onValueChange={(nextVersion) => nextVersion && setVersion(nextVersion)}
+              disabled={loading || loadingVersions || !type}
+            >
+              <SelectTrigger id="version" aria-describedby="version-hint" isMono>
+                <SelectValue placeholder={loadingVersions ? 'Loading…' : 'Select version'} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableVersions.map((v) => (
+                  <SelectItem key={v} value={v} isMono>
+                    {v}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </FormSection>
+
+        <FormSection title="Resources">
+          <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <Field
+              label="Port"
+              htmlFor="port"
+              hint={`Allowed range: ${portRange.min}–${portRange.max}`}
+              hintId="port-hint"
+            >
+              <Input
+                id="port"
+                type="number"
+                inputMode="numeric"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+                min={portRange.min}
+                max={portRange.max}
+                aria-describedby="port-hint"
+                required
+                disabled={loading}
+                isMono
+              />
+            </Field>
+            <Field label="Minimum memory" htmlFor="ram-min">
+              <Input
+                id="ram-min"
+                type="number"
+                inputMode="numeric"
+                value={ramMin}
+                onChange={(e) => setRamMin(e.target.value)}
+                min={512}
+                trailing="MB"
+                required
+                disabled={loading}
+                isMono
+              />
+            </Field>
+            <Field
+              label="Maximum memory"
+              htmlFor="ram-max"
+              hint={`Up to ${ramLimit} MB on this host`}
+              hintId="ram-max-hint"
+            >
+              <Input
+                id="ram-max"
+                type="number"
+                inputMode="numeric"
+                value={ramMax}
+                onChange={(e) => setRamMax(e.target.value)}
+                min={512}
+                max={ramLimit}
+                trailing="MB"
+                aria-describedby="ram-max-hint"
+                required
+                disabled={loading}
+                isMono
+              />
+            </Field>
           </div>
-        </div>
-      </div>
+        </FormSection>
 
-      {/* Form */}
-      <div className="max-w-2xl mx-auto p-6">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Basic Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Server className="h-4 w-4" />
-                Server Configuration
-              </CardTitle>
-              <CardDescription>Configure your new Minecraft server</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label htmlFor="name" className="text-sm font-medium text-foreground">
-                  Server Name
-                </label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="My Minecraft Server"
-                  required
-                  disabled={loading}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label htmlFor="type" className="text-sm font-medium text-foreground">
-                    Server Type
-                  </label>
-                  <Select value={type || undefined} onValueChange={setType} disabled={loading || loadingTypes}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={loadingTypes ? 'Loading...' : 'Select type'} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {serverTypes.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="version" className="text-sm font-medium text-foreground">
-                    Version
-                  </label>
-                  <Select
-                    value={version || undefined}
-                    onValueChange={setVersion}
-                    disabled={loading || loadingVersions || !type}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableVersions.map((v) => (
-                        <SelectItem key={v} value={v}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label htmlFor="port" className="text-sm font-medium text-foreground">
-                  Port
-                </label>
-                <Input
-                  id="port"
-                  type="number"
-                  value={port}
-                  onChange={(e) => setPort(e.target.value)}
-                  placeholder={String(portRange.min)}
-                  min={portRange.min}
-                  max={portRange.max}
-                  required
-                  disabled={loading}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Allowed range: {portRange.min}–{portRange.max}
-                </p>
-              </div>
-
-              <Separator />
-
-              <div className="space-y-2">
-                <p id="ram-label" className="text-sm font-medium text-foreground">
-                  Memory (RAM)
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Input
-                      type="number"
-                      value={ramMin}
-                      onChange={(e) => setRamMin(e.target.value)}
-                      aria-labelledby="ram-label ram-min-hint"
-                      placeholder="1024"
-                      min={512}
-                      required
-                      disabled={loading}
-                    />
-                    <p id="ram-min-hint" className="text-xs text-muted-foreground mt-1">
-                      Minimum (MB)
-                    </p>
-                  </div>
-                  <div>
-                    <Input
-                      type="number"
-                      value={ramMax}
-                      onChange={(e) => setRamMax(e.target.value)}
-                      aria-labelledby="ram-label ram-max-hint"
-                      placeholder="2048"
-                      min={512}
-                      max={ramLimit}
-                      required
-                      disabled={loading}
-                    />
-                    <p id="ram-max-hint" className="text-xs text-muted-foreground mt-1">
-                      Maximum (MB, up to {ramLimit})
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="flex items-start gap-3 rounded-lg border border-border p-4">
+        <div className="mt-5 flex flex-col gap-10 border-t border-border pt-[2.125rem]">
+          <div className="flex items-start gap-3">
             <Checkbox
               id="eula"
               checked={isEulaAccepted}
-              onCheckedChange={setIsEulaAccepted}
+              onCheckedChange={(checked) => setIsEulaAccepted(checked === true)}
               disabled={loading}
-              className="mt-0.5"
+              className="mt-px"
             />
-            <Label htmlFor="eula" className="text-sm font-normal leading-relaxed">
+            <Label htmlFor="eula" className="text-14 font-normal leading-[1.5] text-text-2">
               I accept the{' '}
               <a
                 href="https://aka.ms/MinecraftEULA"
                 target="_blank"
                 rel="noreferrer"
-                className="underline underline-offset-2 text-foreground"
+                className="rounded-xs text-text underline underline-offset-2 hover:text-text-2"
               >
                 Minecraft End User License Agreement
               </a>
-              . Allay writes <code>eula=true</code> to the server on my behalf.
+              . Allay writes <code className="font-mono text-13">eula=true</code> to the server on my behalf.
             </Label>
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => navigate('/servers')} disabled={loading}>
-              Cancel
+          <div className="flex items-center gap-2">
+            <Button type="submit" variant="primary" size="xl" isLoading={loading} className="px-7">
+              {loading ? 'Creating…' : 'Create server'}
             </Button>
-            <Button type="submit" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                'Create Server'
-              )}
+            <Button asChild variant="ghost" size="xl">
+              <Link to="/servers">Cancel</Link>
             </Button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </Page>
+  )
+}
+
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-5">
+      <h2 className="border-b border-border pb-3 text-18 font-medium text-text">{title}</h2>
+      {children}
+    </section>
   )
 }
