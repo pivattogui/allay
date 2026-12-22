@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AuthError, AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
+import { IconSwap } from '@/components/ui/icon-swap'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { login as loginApi } from '@/lib/api'
@@ -78,7 +78,7 @@ export function LoginPage() {
                 aria-pressed={showPassword}
                 className="-mr-1.5 grid size-7 place-items-center rounded-chip text-muted transition-colors duration-fast hover:text-text"
               >
-                <Icon glyph={showPassword ? EyeOff : Eye} />
+                <IconSwap icon={Eye} activeIcon={EyeOff} isActive={showPassword} />
               </button>
             }
           />

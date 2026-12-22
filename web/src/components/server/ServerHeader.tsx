@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { pageGutter } from '@/components/layout/Page'
 import { Button } from '@/components/ui/button'
 import { StateChip } from '@/components/ui/chip'
-import { Icon } from '@/components/ui/icon'
+import { IconSwap } from '@/components/ui/icon-swap'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useServerLifecycle } from '@/hooks/useServerLifecycle'
 import { formatMemoryMb, formatServerType } from '@/lib/format'
@@ -110,7 +110,7 @@ function JoinAddress({ port }: { port: number }) {
           aria-label={isCopied ? 'Join address copied' : 'Copy join address'}
           className="grid size-6 place-items-center rounded-chip text-muted transition-colors duration-fast hover:bg-hover hover:text-text"
         >
-          <Icon glyph={isCopied ? Check : Copy} size={14} />
+          <IconSwap icon={Copy} activeIcon={Check} isActive={isCopied} size={14} />
         </button>
       </Tooltip>
     </span>
