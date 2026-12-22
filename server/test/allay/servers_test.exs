@@ -131,6 +131,10 @@ defmodule Allay.ServersTest do
       FakeRcon.set(rcon_port, %{ready?: true, on_exec: fn "list" -> {:ok, "3 players"} end})
       assert {:ok, "3 players"} = Servers.send_command(sc, srv.id, "list")
 
+      # A dropped or timed-out RCON exchange is a failed command, not a crash.
+      FakeRcon.set(rcon_port, %{ready?: true, on_exec: fn _command -> {:error, :closed} end})
+      assert {:error, :command_failed} = Servers.send_command(sc, srv.id, "list")
+
       assert {:ok, lines} = Servers.server_logs(sc, srv.id)
       assert is_list(lines)
       assert Enum.all?(lines, &is_binary/1)

@@ -62,8 +62,10 @@ defmodule Allay.Runtime do
     with_runtime(id, &ServerRuntime.kill/1)
   end
 
+  # Besides the two lifecycle errors, any RCON client error (:closed,
+  # :timeout, :econnrefused, :auth_failed, :malformed_packet) passes through.
   @spec send_command(String.t(), String.t()) ::
-          {:ok, String.t()} | {:error, :not_running | :not_found}
+          {:ok, String.t()} | {:error, :not_running | :not_found | atom()}
   def send_command(id, command) do
     case runtime_pid(id) do
       nil -> {:error, :not_found}
