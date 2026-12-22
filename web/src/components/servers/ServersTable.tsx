@@ -9,6 +9,7 @@ import { useNow } from '@/hooks/useNow'
 import { useServerLifecycle } from '@/hooks/useServerLifecycle'
 import { formatMemoryMb, formatServerType, formatUptime } from '@/lib/format'
 import { serverPath } from '@/lib/serverRoutes'
+import { cn } from '@/lib/utils'
 import type { Server } from '@/types/server'
 
 // Widths follow the design's 1280px table; the last data column takes the rest.
@@ -142,20 +143,28 @@ function LifecycleButton({ lifecycle, server }: { lifecycle: ReturnType<typeof u
   )
 }
 
+// Same column tracks as the table, so the page does not shift when rows arrive.
+const skeletonColumns =
+  'grid grid-cols-[16.25rem_7.5rem_11.25rem_6.25rem_6.875rem_7.5rem_minmax(0,1fr)_4.5rem] items-center px-5'
+
 export function ServersTableSkeleton() {
   return (
-    <div role="status" aria-label="Loading servers">
-      <div className="flex h-10 items-center gap-16 border-b border-border px-5">
-        {[60, 40, 64, 36, 52].map((width) => (
-          <Skeleton key={width} className="h-3" style={{ width }} />
+    <div
+      role="status"
+      aria-label="Loading servers"
+      className="min-w-[60rem] overflow-hidden rounded-card border border-border bg-panel"
+    >
+      <div className={cn(skeletonColumns, 'h-[2.375rem] border-b border-border')}>
+        {[56, 38, 60, 34, 50].map((width) => (
+          <Skeleton key={width} className="h-2.5" style={{ width }} />
         ))}
       </div>
-      {['first', 'second', 'third'].map((row) => (
-        <div key={row} className="flex h-[3.75rem] items-center gap-16 border-b border-border px-5">
-          {[140, 64, 110, 48, 40, 52, 72].map((width) => (
-            <Skeleton key={width} className="h-4" style={{ width }} />
+      {['first', 'second', 'third'].map((row, index) => (
+        <div key={row} className={cn(skeletonColumns, 'h-[3.5625rem]', index < 2 && 'border-b border-border')}>
+          {[132, 60, 104, 45, 37, 49, 68].map((width) => (
+            <Skeleton key={width} className="h-3.5" style={{ width }} />
           ))}
-          <Skeleton className="ml-auto h-4 w-[72px]" />
+          <Skeleton className="h-3.5 w-[4.25rem] justify-self-end" />
         </div>
       ))}
     </div>

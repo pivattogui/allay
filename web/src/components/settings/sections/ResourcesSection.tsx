@@ -6,7 +6,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfig'
 import { maxServerRamMb, useSystemInfo } from '@/hooks/useSystemInfo'
-import { formatMemoryMb } from '@/lib/format'
 import { SettingsActions, SettingsGroup } from '../SettingsControls'
 
 const MIN_RAM_MB = 512
@@ -88,7 +87,7 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
           </div>
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(2,minmax(0,12.5rem))]">
-          <Field label="Minimum" htmlFor="ram-min" hint={formatMemoryMb(ramMin)}>
+          <Field label="Minimum" htmlFor="ram-min">
             <Input
               id="ram-min"
               type="number"
@@ -102,7 +101,7 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
               isMono
             />
           </Field>
-          <Field label="Maximum" htmlFor="ram-max" hint={formatMemoryMb(ramMax)}>
+          <Field label="Maximum" htmlFor="ram-max">
             <Input
               id="ram-max"
               type="number"
@@ -117,11 +116,6 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
             />
           </Field>
         </div>
-        {hostRamMb && (
-          <p className="text-13 text-muted">
-            Host memory available to Allay: {formatMemoryMb(hostRamMb)}. Leave room for the OS and other servers.
-          </p>
-        )}
       </SettingsGroup>
 
       <div className="flex flex-col gap-2">
@@ -134,11 +128,11 @@ export function ResourcesSection({ serverId, config }: ResourcesSectionProps) {
           onChange={(e) => setJvmArgs(e.target.value)}
           placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=200"
           aria-describedby="jvm-args-hint"
-          rows={3}
+          rows={2}
           spellCheck={false}
           isMono
         />
-        <p id="jvm-args-hint" className="text-12 text-faint">
+        <p id="jvm-args-hint" className="sr-only">
           Custom JVM flags for performance tuning (e.g., -XX:+UseG1GC, -XX:MaxGCPauseMillis=200)
         </p>
       </div>

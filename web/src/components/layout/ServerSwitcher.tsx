@@ -41,7 +41,7 @@ export function ServerSwitcher({ current, servers, section, isCollapsed, onNavig
       className={cn(
         'flex w-full min-w-0 items-center gap-2 rounded-switcher border border-border bg-panel text-left transition-colors duration-fast hover:bg-hover',
         'data-[state=open]:border-border-strong',
-        isCollapsed ? 'size-10 justify-center' : 'px-3.5 py-2.5',
+        isCollapsed ? 'size-10 justify-center' : 'px-3.5 py-2',
       )}
     >
       <StateMark state={current.status.state} />
@@ -88,7 +88,8 @@ export function ServerSwitcher({ current, servers, section, isCollapsed, onNavig
             <DropdownMenuPrimitive.Item
               key={server.id}
               onSelect={() => go(`/servers/${server.id}/${section}`)}
-              className="flex h-10 cursor-default items-center gap-2 rounded-control px-2.5 text-14 font-medium text-text-2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-text"
+              data-current={server.id === current.id || undefined}
+              className="flex h-10 cursor-default items-center gap-2 rounded-control px-2.5 text-14 font-medium text-text-2 outline-none data-[current]:bg-hover data-[current]:text-text data-[highlighted]:bg-hover data-[highlighted]:text-text"
             >
               <span className="min-w-0 truncate">{server.name}</span>
               {server.id === current.id && <Icon glyph={Check} emphasis="medium" className="text-text" />}

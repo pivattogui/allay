@@ -137,7 +137,7 @@ function LogOutput({ logs, serverState }: { logs: KeyedLogEntry[]; serverState: 
       aria-label="Server output"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to focus the region to scroll it
       tabIndex={0}
-      className="min-h-40 flex-1 overflow-y-auto overscroll-contain px-5 py-3 font-mono text-13 leading-log"
+      className="min-h-40 flex-1 overflow-y-auto overscroll-contain px-5 py-4 font-mono text-13 leading-log"
     >
       {logs.map((log) => {
         const style = levelStyles[log.level.toUpperCase()] ?? defaultLevelStyle

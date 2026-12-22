@@ -42,12 +42,12 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
       </div>
 
       <main className="flex min-w-0 flex-1 items-center justify-center px-6 py-16 lg:items-start lg:justify-start lg:pt-40 lg:pl-40">
-        <div className="flex w-full max-w-column flex-col gap-8">
-          <div className="flex items-center gap-2.5">
+        <div className="flex w-full max-w-column flex-col">
+          <div className="mb-12 flex items-center gap-2.5">
             <AllayMark size={28} />
             <span className="text-18 font-medium text-text">Allay</span>
           </div>
-          <div className="flex flex-col gap-3">
+          <div className="mb-6 flex flex-col gap-2">
             <h1 className="text-28 font-medium text-text">{title}</h1>
             {description && <p className="text-16 text-muted">{description}</p>}
           </div>

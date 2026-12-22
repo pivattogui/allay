@@ -299,7 +299,7 @@ export function FileBrowser({ serverId, serverName, initialPath = '' }: FileBrow
   }
 
   return (
-    <div className="grid min-h-[32rem] flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
+    <div className="grid min-h-[32rem] flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(18rem,26.25rem)_minmax(0,1fr)]">
       <section
         aria-label="Server files"
         className="flex min-h-80 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-panel"
@@ -396,7 +396,6 @@ export function FileBrowser({ serverId, serverName, initialPath = '' }: FileBrow
             onChange={setEditorContent}
             onSave={handleSave}
             onDiscard={() => setEditorContent(savedContent)}
-            onClose={() => discardAndDo(closeEditor)}
             isModified={isModified}
             isSaving={isSaving}
           />

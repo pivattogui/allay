@@ -41,7 +41,7 @@ export function AutomaticBackupsPanel({ serverId, config }: AutomaticBackupsPane
   return (
     <section
       aria-labelledby="automatic-backups-title"
-      className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-card border border-border bg-panel px-5 py-4"
+      className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-card border border-border bg-panel px-6 py-4"
     >
       <div className="flex min-w-0 flex-1 items-start gap-4">
         <Icon glyph={CalendarClock} size={20} className="mt-0.5 text-muted" />
@@ -50,9 +50,13 @@ export function AutomaticBackupsPanel({ serverId, config }: AutomaticBackupsPane
             Automatic backups
           </h2>
           {config.enabled ? (
-            <ul className="flex flex-wrap gap-x-6 font-mono text-13 text-muted">
-              <li>Every {formatInterval(config.intervalMinutes)}</li>
-              <li>Keeps the last {config.maxBackups}</li>
+            <ul className="flex flex-wrap gap-x-7 text-13 text-muted">
+              <li>
+                Every <span className="font-mono text-text-2">{formatInterval(config.intervalMinutes)}</span>
+              </li>
+              <li>
+                Keeps the last <span className="font-mono text-text-2">{config.maxBackups}</span>
+              </li>
               <li>Logs {config.includeLogs ? 'included' : 'excluded'}</li>
             </ul>
           ) : (

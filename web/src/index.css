@@ -74,6 +74,17 @@
     outline-offset: 2px;
   }
 
+  /* Numeric fields show units, not spinner arrows. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   input::placeholder,
   textarea::placeholder {
     color: rgb(var(--faint));

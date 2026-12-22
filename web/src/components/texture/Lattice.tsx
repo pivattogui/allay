@@ -37,12 +37,12 @@ const variants = {
   },
   field: {
     bands: [
-      { threshold: 0.46, opacity: 0.04 },
-      { threshold: 0.58, opacity: 0.08 },
-      { threshold: 0.7, opacity: 0.15 },
+      { threshold: 0.52, opacity: 0.04 },
+      { threshold: 0.64, opacity: 0.08 },
+      { threshold: 0.76, opacity: 0.15 },
     ],
     brightOpacity: 0.45,
-    brightChance: 0.08,
+    brightChance: 0.06,
     brightSpan: [0.58, 0.95],
     fades: [
       'linear-gradient(to right, rgb(var(--panel)) 0%, rgb(var(--panel) / 0.95) 30%, rgb(var(--panel) / 0.78) 45%, rgb(var(--panel) / 0) 64%)',

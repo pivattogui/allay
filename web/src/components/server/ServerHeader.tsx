@@ -25,7 +25,7 @@ export function ServerHeader({ server, isStartPrimary }: ServerHeaderProps) {
   return (
     <header
       className={cn(
-        'flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pt-6 pb-6',
+        'flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pt-6 pb-[1.3125rem]',
         pageGutter,
       )}
     >

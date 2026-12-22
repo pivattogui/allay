@@ -79,7 +79,7 @@ function EmptyServers() {
             <h2 className="text-28 font-medium text-text">No servers yet</h2>
             <p className="text-16 text-muted">Create your first Minecraft server to get started</p>
           </div>
-          <Button asChild variant="primary" size="xl" icon={Plus}>
+          <Button asChild variant="primary" icon={Plus} className="h-10">
             <Link to="/servers/new">Create a server</Link>
           </Button>
         </div>

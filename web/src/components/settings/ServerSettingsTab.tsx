@@ -1,4 +1,4 @@
-import { Box, FileText, History, type LucideIcon, MemoryStick, RefreshCw, Rows3, SlidersHorizontal } from 'lucide-react'
+import { Box, FileText, History, type LucideIcon, MemoryStick, RotateCw, Rows3, SlidersHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ErrorState } from '@/components/shared/ErrorState'
@@ -70,7 +70,7 @@ export function ServerSettingsTab({ serverId, serverName, isRunning }: ServerSet
                   onClick={() => selectSection(section.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex h-10 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-14 font-medium whitespace-nowrap transition-colors duration-fast',
+                    'flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-14 font-medium whitespace-nowrap transition-colors duration-fast',
                     isActive ? 'bg-hover text-text' : 'text-muted hover:bg-hover hover:text-text',
                   )}
                 >
@@ -83,8 +83,8 @@ export function ServerSettingsTab({ serverId, serverName, isRunning }: ServerSet
         </ul>
       </nav>
 
-      <div className="flex min-w-0 flex-col gap-8">
-        <RestartNotice serverId={serverId} isRunning={isRunning} />
+      <div className="flex min-w-0 flex-col gap-6">
+        <RestartNotice serverId={serverId} isRunning={isRunning} sectionId={activeSection.id} />
 
         <div className="flex flex-col gap-2">
           <h2 className="text-22 font-medium text-text">{activeSection.label}</h2>
@@ -123,14 +123,32 @@ export function ServerSettingsTab({ serverId, serverName, isRunning }: ServerSet
   )
 }
 
-function RestartNotice({ serverId, isRunning }: { serverId: string; isRunning: boolean }) {
+// Names what the notice is about, so it reads as specific to the open section.
+const pendingChangesLabel: Record<SectionId, string> = {
+  identity: 'Name and port changes',
+  resources: 'Memory changes',
+  version: 'Java changes',
+  automation: 'Automation changes',
+  game: 'Game rule changes',
+  properties: 'server.properties changes',
+}
+
+function RestartNotice({
+  serverId,
+  isRunning,
+  sectionId,
+}: {
+  serverId: string
+  isRunning: boolean
+  sectionId: SectionId
+}) {
   const restartServer = useRestartServer()
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-panel px-5 py-3.5">
-      <Icon glyph={RefreshCw} emphasis="medium" className="text-text-2" />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-panel py-3 pr-3 pl-5">
+      <Icon glyph={RotateCw} emphasis="medium" className="text-text" />
       <p className="min-w-0 flex-1 text-14 font-medium text-text">
-        {isRunning ? 'Changes apply on the next restart.' : 'Changes apply on the next start.'}
+        {pendingChangesLabel[sectionId]} apply on the next {isRunning ? 'restart' : 'start'}.
       </p>
       {isRunning && (
         <Button

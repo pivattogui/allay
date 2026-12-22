@@ -150,7 +150,7 @@ export function BackupList({ serverId }: BackupListProps) {
   )
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {data?.config && <AutomaticBackupsPanel serverId={serverId} config={data.config} />}
 
       {backups.length === 0 ? (
@@ -183,9 +183,9 @@ export function BackupList({ serverId }: BackupListProps) {
           <Table className="min-w-[52rem]">
             <TableHead>
               <tr>
-                <TableHeaderCell>Archive</TableHeaderCell>
-                <TableHeaderCell>Kind</TableHeaderCell>
-                <TableHeaderCell>Size</TableHeaderCell>
+                <TableHeaderCell className="w-[33.75rem]">Archive</TableHeaderCell>
+                <TableHeaderCell className="w-[8.75rem]">Kind</TableHeaderCell>
+                <TableHeaderCell className="w-[8.75rem]">Size</TableHeaderCell>
                 <TableHeaderCell>Created</TableHeaderCell>
                 <TableHeaderCell>
                   <span className="sr-only">Actions</span>
@@ -246,7 +246,7 @@ function BackupRow({ backup, isBusy, onRestore, onDelete, onDownload }: BackupRo
   const isPending = backup.status === 'pending'
 
   return (
-    <TableRow>
+    <TableRow className="[&>td]:h-[3.3125rem]">
       <TableCell className="max-w-[28rem]">
         <span className="flex min-w-0 items-center gap-3">
           <Icon

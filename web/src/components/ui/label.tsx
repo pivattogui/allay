@@ -25,7 +25,7 @@ interface FieldProps {
 /** Label, control and the one line under it: a rule hint, or an error that replaces it. */
 export function Field({ label, htmlFor, hint, hintId, error, errorId, className, children }: FieldProps) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {error ? (

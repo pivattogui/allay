@@ -52,7 +52,7 @@ interface DialogHeaderProps {
 
 export function DialogHeader({ icon, tone = 'default', className, children }: DialogHeaderProps) {
   return (
-    <div className={cn('flex gap-3 px-6 pt-6 pr-14', className)}>
+    <div className={cn('flex gap-3 px-6 pt-6', className)}>
       {icon && (
         <Icon glyph={icon} emphasis="medium" className={cn('mt-1', tone === 'danger' ? 'text-bad' : 'text-text-2')} />
       )}
@@ -62,7 +62,7 @@ export function DialogHeader({ icon, tone = 'default', className, children }: Di
 }
 
 export function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title className={cn('text-18 font-medium text-text', className)} {...props} />
+  return <DialogPrimitive.Title className={cn('pr-8 text-18 font-medium text-text', className)} {...props} />
 }
 
 export function DialogDescription({ className, ...props }: ComponentProps<typeof DialogPrimitive.Description>) {

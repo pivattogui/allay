@@ -49,16 +49,16 @@ export function DropdownMenuItem({
       className={cn(
         'flex h-9 cursor-default select-none items-center gap-2.5 rounded-control px-2.5 text-14 font-medium outline-none',
         tone === 'danger'
-          ? 'text-bad data-[highlighted]:bg-bad-soft'
-          : 'text-text-2 data-[highlighted]:bg-hover data-[highlighted]:text-text',
-        'data-[disabled]:pointer-events-none data-[disabled]:text-faint',
+          ? 'text-bad data-[highlighted]:bg-bad-soft data-[disabled]:text-bad/40'
+          : 'text-text-2 data-[highlighted]:bg-hover data-[highlighted]:text-text data-[disabled]:text-faint',
+        'data-[disabled]:pointer-events-none',
         className,
       )}
       {...props}
     >
       {icon && <Icon glyph={icon} emphasis="medium" />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {note && <span className="text-13 font-normal text-faint">{note}</span>}
+      {note && <span className="text-13 font-normal text-muted">{note}</span>}
     </DropdownMenuPrimitive.Item>
   )
 }

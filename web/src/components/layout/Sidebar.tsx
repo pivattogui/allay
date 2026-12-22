@@ -63,7 +63,7 @@ export function Sidebar({ isCollapsed = false, onToggleCollapsed, onNavigate }: 
         )}
       </div>
 
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         {serverMatch && currentServer ? (
           <ServerNav
             server={currentServer}
@@ -112,7 +112,7 @@ function GlobalNav({ pathname, servers, isCollapsed, onNavigate }: GlobalNavProp
               key={server.id}
               to={serverPath(server.id)}
               label={server.name}
-              leading={<StateMark state={server.status.state} className={isCollapsed ? undefined : 'mx-1'} />}
+              leading={<StateMark state={server.status.state} className={isCollapsed ? undefined : 'ml-1'} />}
               trailing={
                 <span
                   className={cn(

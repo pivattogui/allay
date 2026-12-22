@@ -158,7 +158,7 @@ export function FileTree({
               onClick={() => onSelect(entry)}
               aria-current={isSelected ? 'true' : undefined}
               className={cn(
-                'group/row flex h-10 w-full min-w-0 items-center gap-3 pr-12 pl-5 text-left transition-colors duration-fast hover:bg-hover',
+                'group/row flex h-10 w-full min-w-0 items-center gap-2.5 pr-5 pl-5 text-left transition-colors duration-fast hover:bg-hover',
                 isSelected && 'bg-hover',
               )}
             >
@@ -186,7 +186,7 @@ export function FileTree({
                 {formatShortDate(entry.modified)}
               </span>
             </button>
-            <div className="absolute inset-y-0 right-2 flex items-center opacity-0 transition-opacity duration-fast group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+            <div className="absolute inset-y-1 right-2 flex items-center rounded-control bg-hover pl-2 opacity-0 transition-opacity duration-fast group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
