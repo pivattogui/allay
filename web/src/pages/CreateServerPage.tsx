@@ -9,10 +9,11 @@ import { Field, Label } from '@/components/ui/label'
 import { RadioCard } from '@/components/ui/radio-card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useMinecraftVersions } from '@/hooks/useMinecraftVersions'
 import { useCreateServer } from '@/hooks/useServerActions'
 import { useServers } from '@/hooks/useServers'
 import { maxServerRamMb, SERVER_RAM_LIMIT_MB } from '@/hooks/useSystemInfo'
-import { fetchSystemInfo, fetchSystemServerTypes, fetchSystemVersions } from '@/lib/api'
+import { fetchSystemInfo, fetchSystemServerTypes } from '@/lib/api'
 import { formatServerType } from '@/lib/format'
 import { serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
@@ -35,7 +36,7 @@ export function CreateServerPage() {
 
   const [name, setName] = useState('')
   const [type, setType] = useState('')
-  const [version, setVersion] = useState('')
+  const [pickedVersion, setPickedVersion] = useState('')
   const [port, setPort] = useState('25565')
   const [ramMin, setRamMin] = useState('1024')
   const [ramMax, setRamMax] = useState('2048')
@@ -46,12 +47,18 @@ export function CreateServerPage() {
 
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
   const [loadingTypes, setLoadingTypes] = useState(true)
-  const [availableVersions, setAvailableVersions] = useState<string[]>([])
-  const [loadingVersions, setLoadingVersions] = useState(false)
   const [hasPortSuggestion, setHasPortSuggestion] = useState(false)
   const [isSystemInfoLoaded, setIsSystemInfoLoaded] = useState(false)
 
   const loading = createServerMutation.isPending
+
+  const { data: availableVersions = [], isLoading: loadingVersions } = useMinecraftVersions(type)
+  const version = pickedVersion || availableVersions[0] || ''
+
+  const selectType = (nextType: string) => {
+    setType(nextType)
+    setPickedVersion('')
+  }
 
   useEffect(() => {
     const loadSystemInfo = async () => {
@@ -94,25 +101,6 @@ export function CreateServerPage() {
     }
     fetchTypes()
   }, [])
-
-  useEffect(() => {
-    if (!type) return
-
-    const fetchVersions = async () => {
-      setLoadingVersions(true)
-      setVersion('')
-      try {
-        const versions = await fetchSystemVersions(type)
-        setAvailableVersions(versions || [])
-        if (versions?.length > 0) setVersion(versions[0])
-      } catch (_err) {
-        setAvailableVersions([])
-      } finally {
-        setLoadingVersions(false)
-      }
-    }
-    fetchVersions()
-  }, [type])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -210,7 +198,7 @@ export function CreateServerPage() {
                       name="type"
                       value={serverType.id}
                       checked={type === serverType.id}
-                      onSelect={setType}
+                      onSelect={selectType}
                       title={serverType.name}
                       description={serverTypeDescriptions[serverType.id]}
                       disabled={loading}
@@ -227,7 +215,7 @@ export function CreateServerPage() {
             <Select
               value={version || undefined}
               // Inside a form, Radix echoes '' from its hidden native select before the options mount.
-              onValueChange={(nextVersion) => nextVersion && setVersion(nextVersion)}
+              onValueChange={(nextVersion) => nextVersion && setPickedVersion(nextVersion)}
               disabled={loading || loadingVersions || !type}
             >
               <SelectTrigger id="version" aria-describedby="version-hint" isMono>
