@@ -12,7 +12,9 @@ defmodule Allay.Servers.Import do
     3. Resolve the selection; an empty result is `:empty_selection`.
     4. Take a `"pre-import"` backup; a backup failure aborts before any change.
     5. Delete the selected world directories from the live server dir, then
-       extract the selection. Any extract failure restores the pre-import
+       extract the selection into the world folder the server loads, and on a
+       Vanilla server move Paper-only world data to where Vanilla reads it
+       (`Allay.Servers.WorldLayout`). Any failure restores the pre-import
        backup (rollback) and surfaces `{:import_failed, reason}`.
     6. On success, if `server.properties` was imported, re-inject the RCON keys
        from the DB row (delta below), delete the session, and report.
@@ -37,6 +39,7 @@ defmodule Allay.Servers.Import do
   alias Allay.Servers.Import.Extractor
   alias Allay.Servers.Import.Session
   alias Allay.Servers.OperationLock
+  alias Allay.Servers.WorldLayout
 
   @doc false
   def begin(%Scope{} = scope, server_id, filename, opts \\ []) do
@@ -124,26 +127,54 @@ defmodule Allay.Servers.Import do
 
   defp run_import(ctx) do
     %{server: server, analysis: analysis, selected: selected, backup: backup} = ctx
-    needs_wrap = Extractor.needs_world_wrap?(analysis.entries, selected)
-    delete_selected_world_dirs(server.directory, analysis.categories.world, selected, needs_wrap)
+    level_name = target_level_name(ctx)
+    to_destination = Extractor.destination_mapper(analysis.entries, selected, level_name)
 
-    case Extractor.extract_selection(
-           ctx.archive_path,
-           analysis.entries,
-           selected,
-           server.directory,
-           analysis.root
-         ) do
-      {:ok, imported_paths} ->
-        reinject_rcon(server, imported_paths)
-        Session.delete(ctx.import_id, ctx.opts)
-        {:ok, %{backup_id: backup.id, imported_paths: imported_paths}}
+    delete_selected_world_dirs(
+      server.directory,
+      analysis.categories.world,
+      selected,
+      to_destination
+    )
 
+    with {:ok, imported_paths} <-
+           Extractor.extract_selection(
+             ctx.archive_path,
+             analysis.entries,
+             selected,
+             server.directory,
+             analysis.root,
+             level_name
+           ),
+         :ok <- fit_world_layout(server) do
+      reinject_rcon(server, imported_paths)
+      Session.delete(ctx.import_id, ctx.opts)
+      {:ok, %{backup_id: backup.id, imported_paths: imported_paths}}
+    else
       {:error, reason} ->
         rollback(ctx.scope, ctx.server_id, backup.id, ctx.opts)
         {:error, {:import_failed, reason}}
     end
   end
+
+  # The world must land in the folder the server loads after the import: the
+  # imported server.properties decides it when it is part of the selection,
+  # otherwise the server's current one does.
+  defp target_level_name(%{server: server, analysis: analysis, selected: selected} = ctx) do
+    with true <- "server.properties" in selected,
+         {:ok, raw} <- Extractor.read_member(ctx.archive_path, "server.properties", analysis.root) do
+      WorldLayout.level_name_from_properties(raw)
+    else
+      _not_imported -> WorldLayout.level_name(server.directory)
+    end
+  end
+
+  # An archive taken from a Paper server keeps its dimensions where Vanilla
+  # never looks; Paper converts a Vanilla world itself at startup.
+  defp fit_world_layout(%{type: "vanilla", directory: directory}),
+    do: WorldLayout.to_vanilla(directory)
+
+  defp fit_world_layout(_server), do: :ok
 
   # Importing world content must REPLACE the destination world, not merge into
   # it — otherwise stale files the new archive lacks (player data, old region
@@ -151,35 +182,20 @@ defmodule Allay.Servers.Import do
   # whole destination world directory (e.g. `world/`) before extracting, not
   # just the sub-paths the new archive happens to contain. Only world dirs that
   # are part of this selection are cleared, so a selective re-import of one
-  # dimension never wipes the others.
-  defp delete_selected_world_dirs(server_dir, world_prefixes, selected, needs_wrap) do
-    server_dir
-    |> destination_world_dirs(world_prefixes, selected, needs_wrap)
+  # dimension never wipes the others. Destinations come from the same mapper
+  # the extraction uses, so a wrapped or renamed world clears the folder it
+  # will actually be written to.
+  defp delete_selected_world_dirs(server_dir, world_prefixes, selected, to_destination) do
+    selected
+    |> Enum.filter(fn path -> Enum.any?(world_prefixes, &String.starts_with?(path, &1)) end)
+    |> Enum.map(&(&1 |> to_destination.() |> String.split("/") |> hd()))
+    |> Enum.uniq()
     |> Enum.each(fn dir ->
       case PathSandbox.resolve(server_dir, dir) do
         {:ok, full, _rel} -> File.rm_rf(full)
         {:error, _} -> :ok
       end
     end)
-  end
-
-  # A bare/rooted-world layout (needs_wrap) lands everything under `world/`, so
-  # the single destination dir is `world` when any world content is selected.
-  # Otherwise each selected top-level world dir (`world/`, `world_nether/`, …)
-  # is its own destination.
-  defp destination_world_dirs(_server_dir, world_prefixes, selected, true) do
-    if Enum.any?(world_prefixes, fn p -> Enum.any?(selected, &String.starts_with?(&1, p)) end),
-      do: ["world"],
-      else: []
-  end
-
-  defp destination_world_dirs(_server_dir, world_prefixes, selected, false) do
-    world_prefixes
-    |> Enum.filter(fn prefix ->
-      String.ends_with?(prefix, "/") and Enum.any?(selected, &String.starts_with?(&1, prefix))
-    end)
-    |> Enum.map(&(&1 |> String.split("/") |> hd()))
-    |> Enum.uniq()
   end
 
   defp rollback(scope, server_id, backup_id, opts) do

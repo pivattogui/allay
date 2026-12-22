@@ -18,6 +18,9 @@ defmodule Allay.Servers.Import.Analyzer do
 
   @world_patterns ~w(world/ world_nether/ world_the_end/)
 
+  # Top-level folders that may hold a stray level.dat but are never a world.
+  @non_world_roots ~w(plugins logs crash-reports config libraries versions cache)
+
   @world_component_files ~w(
     level.dat level.dat_old session.lock raids.dat scoreboard.dat
     forcedchunks.dat icon.png
@@ -173,6 +176,7 @@ defmodule Allay.Servers.Import.Analyzer do
   @spec categorize([String.t()]) :: categories()
   def categorize(entries) do
     bare_world = detect_bare_world_prefixes(entries)
+    world_patterns = world_prefixes(entries)
 
     initial = %{
       world: MapSet.new(bare_world),
@@ -184,7 +188,7 @@ defmodule Allay.Servers.Import.Analyzer do
       seen_world_dirs: MapSet.new()
     }
 
-    acc = Enum.reduce(entries, initial, &categorize_entry(&1, &2, bare_world))
+    acc = Enum.reduce(entries, initial, &categorize_entry(&1, &2, bare_world, world_patterns))
 
     %{
       world: MapSet.to_list(acc.world),
@@ -196,20 +200,20 @@ defmodule Allay.Servers.Import.Analyzer do
     }
   end
 
-  defp categorize_entry(entry, acc, bare_world) do
+  defp categorize_entry(entry, acc, bare_world, world_patterns) do
     if claimed_by_bare_world?(entry, bare_world) do
       acc
     else
-      place_entry(entry, acc)
+      place_entry(entry, acc, world_patterns)
     end
   end
 
   # Categorization order is load-bearing (legacy parity): world prefixes →
   # plugins → logs → root jars → exact configs → root config-ext → config/
   # subdir config-ext → remaining root-level → dropped.
-  defp place_entry(entry, acc) do
+  defp place_entry(entry, acc, world_patterns) do
     cond do
-      world_pattern = Enum.find(@world_patterns, &String.starts_with?(entry, &1)) ->
+      world_pattern = Enum.find(world_patterns, &String.starts_with?(entry, &1)) ->
         add_world_prefix(acc, world_pattern)
 
       String.starts_with?(entry, @plugin_pattern) ->
@@ -230,6 +234,32 @@ defmodule Allay.Servers.Import.Analyzer do
       true ->
         acc
     end
+  end
+
+  @doc """
+  Top-level world folder prefixes (trailing slash): the default `world/`,
+  `world_nether/` and `world_the_end/`, plus every top-level folder holding a
+  `level.dat`, which is how a world saved under a custom `level-name` (and its
+  Paper dimension siblings) is recognized.
+  """
+  @spec world_prefixes([String.t()]) :: [String.t()]
+  def world_prefixes(entries) do
+    Enum.uniq(@world_patterns ++ Enum.map(world_roots(entries), &(&1 <> "/")))
+  end
+
+  @doc """
+  Top-level folders (without slash) that hold a `level.dat`.
+  """
+  @spec world_roots([String.t()]) :: [String.t()]
+  def world_roots(entries) do
+    entries
+    |> Enum.flat_map(fn entry ->
+      case String.split(entry, "/") do
+        [folder, "level.dat"] when folder not in @non_world_roots -> [folder]
+        _ -> []
+      end
+    end)
+    |> Enum.uniq()
   end
 
   defp root_jar?(entry), do: root_level?(entry) and String.ends_with?(entry, ".jar")

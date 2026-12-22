@@ -14,9 +14,14 @@ defmodule Allay.Servers.Import.Extractor do
       before extraction; any path resolving outside `server_dir` aborts the
       whole import.
 
-  World-wrap: a bare `level.dat` at the archive root (no selected path under
-  `world/`) means the archive was exported directly from a world directory, so
-  the selection is extracted under `server_dir/world/`.
+  World destination: the imported world lands in the folder the server loads
+  (`level_name`, `"world"` by default). A bare `level.dat` at the archive root
+  (no selected path under a world folder) means the archive was exported
+  directly from a world directory, so the selection is wrapped under
+  `server_dir/<level_name>/`. An archive whose single world was saved under
+  another `level-name` has that folder, and its `_nether`/`_the_end`
+  siblings, renamed to `level_name`; otherwise the server would keep loading
+  its old world and the import would look like it did nothing.
   """
 
   alias Allay.Servers.Files.PathSandbox
@@ -87,22 +92,43 @@ defmodule Allay.Servers.Import.Extractor do
   `server_dir`) or `{:error, reason}`. A path resolving outside the sandbox
   aborts with `{:error, :invalid_path}`.
   """
-  @spec extract_selection(String.t(), [String.t()], [String.t()], String.t(), String.t() | nil) ::
-          {:ok, [String.t()]} | {:error, term()}
-  def extract_selection(archive_path, original_entries, selected_paths, server_dir, root \\ nil)
+  @spec extract_selection(
+          String.t(),
+          [String.t()],
+          [String.t()],
+          String.t(),
+          String.t() | nil,
+          String.t()
+        ) :: {:ok, [String.t()]} | {:error, term()}
+  def extract_selection(
+        archive_path,
+        original_entries,
+        selected_paths,
+        server_dir,
+        root \\ nil,
+        level_name \\ "world"
+      )
 
-  def extract_selection(_archive_path, _original_entries, [], _server_dir, _root), do: {:ok, []}
+  def extract_selection(_archive_path, _original_entries, [], _server_dir, _root, _level_name),
+    do: {:ok, []}
 
-  def extract_selection(archive_path, original_entries, selected_paths, server_dir, root) do
-    needs_wrap = world_wrap?(original_entries, selected_paths)
+  def extract_selection(
+        archive_path,
+        original_entries,
+        selected_paths,
+        server_dir,
+        root,
+        level_name
+      ) do
+    to_destination = destination_mapper(original_entries, selected_paths, level_name)
 
     # Each selected path is normalized (root stripped). `member` is its name in
     # the archive (root re-prepended); `dest` is where it lands under the server
-    # dir (world-wrapped for a bare-world layout). Reading by raw name and
+    # dir (world-wrapped or renamed to `level_name`). Reading by raw name and
     # writing by dest is what makes a rooted "world/" archive land correctly.
     plan =
       Enum.map(selected_paths, fn path ->
-        %{member: prepend_root(path, root), dest: wrapped_rel(path, needs_wrap)}
+        %{member: prepend_root(path, root), dest: to_destination.(path)}
       end)
 
     with :ok <- reject_unsafe(plan),
@@ -127,20 +153,96 @@ defmodule Allay.Servers.Import.Extractor do
 
   @doc """
   Whether a bare-world layout (archive root holds `level.dat`) means the
-  selection must be placed under `world/`. Exposed so the orchestration clears
-  the same destination it will write to.
+  selection must be wrapped under the world folder.
   """
   @spec needs_world_wrap?([String.t()], [String.t()]) :: boolean()
   def needs_world_wrap?(original_entries, selected_paths) do
+    world_prefixes = Analyzer.world_prefixes(original_entries)
+
     "level.dat" in original_entries and
-      not Enum.any?(selected_paths, &String.starts_with?(&1, "world/"))
+      not Enum.any?(selected_paths, fn path ->
+        Enum.any?(world_prefixes, &String.starts_with?(path, &1))
+      end)
   end
 
-  defp world_wrap?(original_entries, selected_paths),
-    do: needs_world_wrap?(original_entries, selected_paths)
+  @doc """
+  Returns the function mapping a normalized archive path to where it lands
+  under the server dir. Exposed so the orchestration clears the same world
+  folders it will write to.
+  """
+  @spec destination_mapper([String.t()], [String.t()], String.t()) :: (String.t() -> String.t())
+  def destination_mapper(original_entries, selected_paths, level_name) do
+    if needs_world_wrap?(original_entries, selected_paths) do
+      &Path.join(level_name, &1)
+    else
+      renames = world_renames(original_entries, level_name)
+      &rename_top_folder(&1, renames)
+    end
+  end
 
-  defp wrapped_rel(path, true), do: Path.join("world", path)
-  defp wrapped_rel(path, false), do: path
+  # Renames only when the archive holds exactly one main world (Paper's
+  # `_nether`/`_the_end` siblings do not count) and the target name is free in
+  # the archive. Several worlds (a multi-world Paper server) are kept as they
+  # are: there is no safe way to tell which one the server should load.
+  defp world_renames(original_entries, level_name) do
+    roots = Analyzer.world_roots(original_entries)
+    main_worlds = Enum.reject(roots, &dimension_sibling?(&1, roots))
+    top_folders = MapSet.new(original_entries, &(&1 |> String.split("/") |> hd()))
+
+    case main_worlds do
+      [^level_name] ->
+        %{}
+
+      [main_world] ->
+        if MapSet.member?(top_folders, level_name),
+          do: %{},
+          else: sibling_renames(main_world, level_name)
+
+      _none_or_several ->
+        %{}
+    end
+  end
+
+  defp sibling_renames(from, to) do
+    Map.new(["", "_nether", "_the_end"], fn suffix -> {from <> suffix, to <> suffix} end)
+  end
+
+  defp dimension_sibling?(folder, roots) do
+    Enum.any?(["_nether", "_the_end"], fn suffix ->
+      String.ends_with?(folder, suffix) and String.replace_suffix(folder, suffix, "") in roots
+    end)
+  end
+
+  defp rename_top_folder(path, renames) when renames == %{}, do: path
+
+  defp rename_top_folder(path, renames) do
+    case String.split(path, "/", parts: 2) do
+      [top | rest] when is_map_key(renames, top) -> Enum.join([renames[top] | rest], "/")
+      _ -> path
+    end
+  end
+
+  @doc """
+  Reads one normalized archive path into memory, re-prepending the shared
+  `root` the analyzer stripped. Returns `{:ok, binary}` or `:error` when the
+  member is missing or unreadable.
+  """
+  @spec read_member(String.t(), String.t(), String.t() | nil) :: {:ok, binary()} | :error
+  def read_member(archive_path, path, root) do
+    name = path |> prepend_root(root) |> to_charlist()
+
+    result =
+      if zip?(archive_path) do
+        :zip.extract(to_charlist(archive_path), [:memory, {:file_list, [name]}])
+      else
+        :erl_tar.extract(to_charlist(archive_path), [:compressed, :memory, {:files, [name]}])
+      end
+
+    case result do
+      {:ok, [{_name, content}]} -> {:ok, content}
+      _missing_or_failed -> :error
+    end
+  end
 
   # Defense-in-depth: every destination must resolve inside the server dir. The
   # server dir must exist (PathSandbox.resolve requires it); do_extract also

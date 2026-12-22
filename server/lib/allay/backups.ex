@@ -24,6 +24,7 @@ defmodule Allay.Backups do
   alias Allay.Runtime.Event
   alias Allay.Servers
   alias Allay.Servers.OperationLock
+  alias Allay.Servers.WorldLayout
 
   @default_save_timeout_ms 120_000
   @default_max_backups 10
@@ -300,8 +301,7 @@ defmodule Allay.Backups do
       case System.cmd("tar", ["-xzf", archive_path, "-C", parent], stderr_to_stdout: true) do
         {_output, 0} ->
           reseed_jar(pre_restore, directory)
-          File.rm_rf(pre_restore)
-          :ok
+          finish_restore(server, pre_restore)
 
         {output, _code} ->
           rollback(directory, pre_restore)
@@ -313,6 +313,25 @@ defmodule Allay.Backups do
         {:error, {:restore_failed, Exception.message(error)}}
     end
   end
+
+  # A backup taken before a Paper → Vanilla migration still holds the Paper
+  # layout; restoring it as-is would make the Nether and the End look reset.
+  defp finish_restore(server, pre_restore) do
+    case fit_world_layout(server) do
+      :ok ->
+        File.rm_rf(pre_restore)
+        :ok
+
+      {:error, reason} ->
+        rollback(server.directory, pre_restore)
+        {:error, {:restore_failed, reason}}
+    end
+  end
+
+  defp fit_world_layout(%{type: "vanilla", directory: directory}),
+    do: WorldLayout.to_vanilla(directory)
+
+  defp fit_world_layout(_server), do: :ok
 
   defp reseed_jar(pre_restore, directory) do
     jar = Path.join(pre_restore, "server.jar")

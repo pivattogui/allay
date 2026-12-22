@@ -239,6 +239,114 @@ defmodule AllayWeb.ImportControllerTest do
     end
   end
 
+  describe "execute across world layouts" do
+    test "a Paper archive imported into a Vanilla server lands its dimensions where Vanilla reads them",
+         %{conn: conn, data_dir: data_dir} do
+      server = seeded_server(data_dir)
+
+      import_id =
+        analyze(
+          conn,
+          server,
+          %{
+            "world/level.dat" => "overworld",
+            "world_nether/level.dat" => "paper-nether-meta",
+            "world_nether/DIM-1/region/r.0.0.mca" => "nether-chunk",
+            "world_the_end/level.dat" => "paper-end-meta",
+            "world_the_end/DIM1/region/r.0.0.mca" => "end-chunk"
+          },
+          "paper.zip"
+        )
+
+      resp =
+        post(conn, ~p"/api/backups/#{server.id}/import/#{import_id}/execute", %{
+          "selection" => %{"preset" => "world-only"}
+        })
+
+      assert json_response(resp, 200)["message"] == "Import completed successfully"
+
+      assert File.read!(Path.join(server.directory, "world/DIM-1/region/r.0.0.mca")) ==
+               "nether-chunk"
+
+      assert File.read!(Path.join(server.directory, "world/DIM1/region/r.0.0.mca")) ==
+               "end-chunk"
+
+      refute File.exists?(Path.join(server.directory, "world_nether"))
+      refute File.exists?(Path.join(server.directory, "world_the_end"))
+    end
+
+    test "a Paper server keeps the Paper layout", %{conn: conn, data_dir: data_dir} do
+      server = seeded_server(data_dir)
+      server = Repo.update!(Ecto.Changeset.change(server, type: "paper"))
+
+      import_id =
+        analyze(
+          conn,
+          server,
+          %{
+            "world/level.dat" => "overworld",
+            "world_nether/DIM-1/region/r.0.0.mca" => "nether-chunk"
+          },
+          "paper.zip"
+        )
+
+      resp =
+        post(conn, ~p"/api/backups/#{server.id}/import/#{import_id}/execute", %{
+          "selection" => %{"preset" => "world-only"}
+        })
+
+      assert json_response(resp, 200)
+
+      assert File.read!(Path.join(server.directory, "world_nether/DIM-1/region/r.0.0.mca")) ==
+               "nether-chunk"
+    end
+
+    test "a world saved under another level-name replaces the world the server loads",
+         %{conn: conn, data_dir: data_dir} do
+      server = seeded_server(data_dir)
+      File.write!(Path.join(server.directory, "server.properties"), "level-name=hub\n")
+      File.mkdir_p!(Path.join(server.directory, "hub"))
+      File.write!(Path.join(server.directory, "hub/level.dat"), "OLD")
+
+      import_id =
+        analyze(conn, server, %{"survival/level.dat" => "NEW"}, "survival.zip")
+
+      resp =
+        post(conn, ~p"/api/backups/#{server.id}/import/#{import_id}/execute", %{
+          "selection" => %{"preset" => "world-only"}
+        })
+
+      assert json_response(resp, 200)
+      assert File.read!(Path.join(server.directory, "hub/level.dat")) == "NEW"
+      refute File.exists?(Path.join(server.directory, "survival"))
+    end
+
+    test "an imported server.properties decides the world folder",
+         %{conn: conn, data_dir: data_dir} do
+      server = seeded_server(data_dir)
+
+      import_id =
+        analyze(
+          conn,
+          server,
+          %{
+            "survival/level.dat" => "NEW",
+            "server.properties" => "level-name=survival\n"
+          },
+          "full.zip"
+        )
+
+      resp =
+        post(conn, ~p"/api/backups/#{server.id}/import/#{import_id}/execute", %{
+          "selection" => %{"preset" => "world-configs"}
+        })
+
+      assert json_response(resp, 200)
+      assert File.read!(Path.join(server.directory, "survival/level.dat")) == "NEW"
+      refute File.exists?(Path.join(server.directory, "world"))
+    end
+  end
+
   # Drives the analyze endpoint and returns the import id for an execute test.
   defp analyze(conn, server, files, filename) do
     bytes = zip_bytes(files, filename)

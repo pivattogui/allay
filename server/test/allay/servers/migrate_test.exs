@@ -241,6 +241,41 @@ defmodule Allay.Servers.MigrateTest do
     end
   end
 
+  describe "migrate_server/4 world layout" do
+    test "Paper → Vanilla moves the Nether and the End into the world folder",
+         %{data_dir: data_dir} do
+      stub_apis()
+      server = seeded_server(data_dir, %{type: "paper", version: "1.21.0"})
+      nether = Path.join(server.directory, "world_nether/DIM-1/region/r.0.0.mca")
+      File.mkdir_p!(Path.dirname(nether))
+      File.write!(nether, "nether-chunk")
+
+      assert {:ok, _result} =
+               Servers.migrate_server(scope(), server.id, "vanilla", "1.21.11",
+                 data_dir: data_dir
+               )
+
+      assert File.read!(Path.join(server.directory, "world/DIM-1/region/r.0.0.mca")) ==
+               "nether-chunk"
+
+      refute File.exists?(Path.join(server.directory, "world_nether"))
+    end
+
+    test "Vanilla → Paper leaves the world for Paper to convert",
+         %{data_dir: data_dir} do
+      stub_apis()
+      server = seeded_server(data_dir, %{type: "vanilla", version: "1.21.0"})
+      nether = Path.join(server.directory, "world/DIM-1/region/r.0.0.mca")
+      File.mkdir_p!(Path.dirname(nether))
+      File.write!(nether, "nether-chunk")
+
+      assert {:ok, _result} =
+               Servers.migrate_server(scope(), server.id, "paper", "1.21.11", data_dir: data_dir)
+
+      assert File.read!(nether) == "nether-chunk"
+    end
+  end
+
   describe "migrate_server/4 failure paths" do
     test "backup failure short-circuits before the jar swap (old jar intact)",
          %{data_dir: data_dir} do
