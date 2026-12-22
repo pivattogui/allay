@@ -24,6 +24,7 @@ services:
       DATABASE_URL: ecto://allay:allay@postgres:5432/allay
       ALLAY_ORIGIN: ${ALLAY_ORIGIN:-}
       ALLAY_TIMEZONE: ${ALLAY_TIMEZONE:-Etc/UTC}
+      ALLAY_TRUST_PROXY_HEADERS: ${ALLAY_TRUST_PROXY_HEADERS:-false}
       MC_PORT_MIN: ${MC_PORT_MIN:-25565}
       MC_PORT_MAX: ${MC_PORT_MAX:-25575}
     ports:
@@ -34,6 +35,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Allay gives each running Minecraft server up to 30 s to save and stop on
+    # SIGTERM; Docker's default 10 s would kill the JVMs mid-save.
+    stop_grace_period: 60s
     restart: unless-stopped
 
 volumes:
