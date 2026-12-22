@@ -185,6 +185,12 @@
   }
 }
 
+@keyframes state-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @keyframes skeleton-pulse {
   50% {
     opacity: 0.5;

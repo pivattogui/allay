@@ -73,7 +73,7 @@ export function ServerStateBanner({
         role="status"
         className="flex animate-rise-in items-center gap-3 rounded-card border border-border bg-raised px-5 py-3.5"
       >
-        <span aria-hidden className="size-1.5 shrink-0 rounded-xs bg-muted" />
+        <span aria-hidden className="size-1.5 shrink-0 animate-state-pulse rounded-xs bg-muted" />
         <span className="text-14 font-medium text-text">Starting server</span>
         <span className="ml-auto font-mono text-13 text-muted tabular">{elapsed}s</span>
       </div>

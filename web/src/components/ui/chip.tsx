@@ -58,15 +58,25 @@ export function StateChip({ state, className }: { state: ServerState; className?
   )
 }
 
-const stateMarkColor: Record<ServerState, string> = {
+// In-progress states pulse: the process is working and the mark will change on its own.
+const stateMarkStyle: Record<ServerState, string> = {
   running: 'bg-ok',
   crashed: 'bg-bad',
-  starting: 'bg-muted',
-  stopping: 'bg-muted',
+  starting: 'bg-muted animate-state-pulse',
+  stopping: 'bg-muted animate-state-pulse',
   stopped: 'bg-border-strong',
 }
 
 /** The 6px square beside a server name. Never shown without the state in words nearby. */
 export function StateMark({ state, className }: { state: ServerState; className?: string }) {
-  return <span aria-hidden className={cn('size-1.5 shrink-0 rounded-xs', stateMarkColor[state], className)} />
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'size-1.5 shrink-0 rounded-xs transition-colors duration-300 ease-out',
+        stateMarkStyle[state],
+        className,
+      )}
+    />
+  )
 }
