@@ -57,7 +57,7 @@ defmodule Allay.MixProject do
       {:bandit, "~> 1.5"},
       {:bcrypt_elixir, "~> 3.2"},
       {:req, "~> 0.5"},
-      {:image, "~> 0.54"},
+      {:image, "~> 1.3"},
       {:oban, "~> 2.18"},
       {:crontab, "~> 1.1"},
       {:tz, "~> 0.28"},
