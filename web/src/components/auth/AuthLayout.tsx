@@ -43,15 +43,15 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
 
       <main className="flex min-w-0 flex-1 items-center justify-center px-6 py-16 lg:items-start lg:pt-[18dvh]">
         <div className="flex w-full max-w-column flex-col">
-          <div className="mb-12 flex items-center gap-2.5">
+          <div className="mb-12 flex animate-rise-in items-center gap-2.5">
             <AllayMark size={28} />
             <span className="text-18 font-medium text-text">Allay</span>
           </div>
-          <div className="mb-4 flex flex-col gap-2">
+          <div className="mb-4 flex animate-rise-in flex-col gap-2 [animation-delay:100ms]">
             <h1 className="text-28 font-medium text-text">{title}</h1>
             {description && <p className="text-16 text-muted">{description}</p>}
           </div>
-          {children}
+          <div className="animate-rise-in [animation-delay:200ms]">{children}</div>
         </div>
       </main>
     </div>
@@ -62,7 +62,7 @@ export function AuthError({ children }: { children: ReactNode }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-control border border-bad-border bg-bad-soft px-3.5 py-3"
+      className="flex animate-rise-in items-start gap-2.5 rounded-control border border-bad-border bg-bad-soft px-3.5 py-3"
     >
       <Icon glyph={CircleAlert} emphasis="medium" className="mt-px text-bad" />
       <p className="text-14 font-medium text-text">{children}</p>

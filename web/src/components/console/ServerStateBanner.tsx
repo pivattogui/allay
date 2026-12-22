@@ -69,7 +69,10 @@ export function ServerStateBanner({
 
   if (serverState === 'starting') {
     return (
-      <div role="status" className="flex items-center gap-3 rounded-card border border-border bg-raised px-5 py-3.5">
+      <div
+        role="status"
+        className="flex animate-rise-in items-center gap-3 rounded-card border border-border bg-raised px-5 py-3.5"
+      >
         <span aria-hidden className="size-1.5 shrink-0 rounded-xs bg-muted" />
         <span className="text-14 font-medium text-text">Starting server</span>
         <span className="ml-auto font-mono text-13 text-muted tabular">{elapsed}s</span>
@@ -86,7 +89,7 @@ export function ServerStateBanner({
     return (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-bad-border bg-bad-soft px-5 py-4"
+        className="flex animate-rise-in flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-bad-border bg-bad-soft px-5 py-4"
       >
         <div className="flex min-w-0 flex-1 gap-3">
           <Icon glyph={CircleAlert} emphasis="medium" className="mt-0.5 text-bad" />

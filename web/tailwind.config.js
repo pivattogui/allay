@@ -100,6 +100,7 @@ export default {
         'dialog-out': 'dialog-out 150ms ease-out forwards',
         'sheet-in': 'sheet-in 400ms cubic-bezier(0.2, 0, 0, 1)',
         'sheet-out': 'sheet-out 200ms ease-out forwards',
+        'rise-in': 'rise-in 300ms ease-out both',
         skeleton: 'skeleton-pulse 1.6s ease-in-out infinite',
         spin: 'spin 1s linear infinite',
       },

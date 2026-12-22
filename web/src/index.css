@@ -105,6 +105,8 @@
       animation-duration: 0.01ms !important;
       /* biome-ignore lint/complexity/noImportantStyles: must beat every utility and inline animation */
       animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: staggered entrances appear at once, not one by one */
+      animation-delay: 0ms !important;
       /* biome-ignore lint/complexity/noImportantStyles: must beat every utility and inline animation */
       transition-duration: 0.01ms !important;
     }
@@ -172,6 +174,14 @@
 @keyframes sheet-out {
   to {
     translate: -100% 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    filter: blur(4px);
   }
 }
 
