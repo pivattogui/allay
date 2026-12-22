@@ -27,6 +27,10 @@ defmodule Allay.Runtime.MetricsSampler do
   @spec current_players(GenServer.server()) :: non_neg_integer()
   def current_players(server), do: GenServer.call(server, :current_players)
 
+  @doc "Returns the latest metrics payload, or nil before the first sample."
+  @spec current_metrics(GenServer.server()) :: map() | nil
+  def current_metrics(server), do: GenServer.call(server, :current_metrics)
+
   @impl true
   def init(opts) do
     server_id = Keyword.fetch!(opts, :server_id)
@@ -52,6 +56,9 @@ defmodule Allay.Runtime.MetricsSampler do
   def handle_call(:current_players, _from, state) do
     {:reply, state.player_count, state}
   end
+
+  def handle_call(:current_metrics, _from, %{last_sample: nil} = state), do: {:reply, nil, state}
+  def handle_call(:current_metrics, _from, state), do: {:reply, metrics_payload(state), state}
 
   @impl true
   def handle_info(:sample, state) do
@@ -114,16 +121,21 @@ defmodule Allay.Runtime.MetricsSampler do
   defp broadcast_if_sampled(state), do: broadcast(state)
 
   defp broadcast(state) do
-    Event.broadcast(state.server_id, :metrics, %{
+    Event.broadcast(state.server_id, :metrics, metrics_payload(state))
+    state
+  end
+
+  # The timestamp marks when the payload is read, not when ps last ran: a
+  # player join rebroadcasts the previous CPU/RAM sample with a fresh count.
+  defp metrics_payload(state) do
+    %{
       timestamp: DateTime.utc_now(),
       ram_used_mb: state.last_sample.ram_used_mb,
       ram_max_mb: state.ram_max_mb,
       cpu_percent: state.last_sample.cpu_percent,
       player_count: state.player_count,
       player_max: state.player_max
-    })
-
-    state
+    }
   end
 
   defp default_ps(os_pid) do
