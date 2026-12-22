@@ -510,7 +510,9 @@ defmodule Allay.Servers do
 
   A blank or non-string command returns `{:error, :invalid_command}`. A missing
   instance maps to `{:error, :not_running}` (no instance = not running for
-  command purposes). Returns `{:ok, output}` on success.
+  command purposes). Any RCON failure (closed connection, timeout, refused
+  connection, malformed reply) maps to `{:error, :command_failed}`. Returns
+  `{:ok, output}` on success.
   """
   def send_command(%Scope{} = scope, id, command) do
     with :ok <- validate_command(command),
@@ -519,6 +521,7 @@ defmodule Allay.Servers do
         {:ok, output} -> {:ok, output}
         {:error, :not_running} -> {:error, :not_running}
         {:error, :not_found} -> {:error, :not_running}
+        {:error, _rcon_reason} -> {:error, :command_failed}
       end
     end
   end

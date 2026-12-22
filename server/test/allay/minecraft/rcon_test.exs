@@ -64,20 +64,21 @@ defmodule Allay.Minecraft.RconTest do
       end
     end
 
-    # Mirrors Minecraft: command output above 4096 bytes is split into
-    # several packets with the request id; unknown packet types get an
-    # "Unknown request" reply with their own id.
-    defp loop(socket, buffer \\ "") do
-      case Rcon.decode_packet(buffer) do
-        {:ok, packet, rest} ->
-          reply(socket, packet)
-          loop(socket, rest)
+    # Mirrors Minecraft: each read must hold exactly one packet, and a read
+    # carrying more (two sends coalesced by TCP) drops the connection.
+    # Command output above 4096 bytes is split into several packets with the
+    # request id; unknown packet types get an "Unknown request" reply with
+    # their own id.
+    defp loop(socket) do
+      # Lets back-to-back sends from the client land in the same read.
+      Process.sleep(20)
 
-        :incomplete ->
-          case :gen_tcp.recv(socket, 0, 5_000) do
-            {:ok, data} -> loop(socket, buffer <> data)
-            _ -> :ok
-          end
+      with {:ok, data} <- :gen_tcp.recv(socket, 0, 5_000),
+           {:ok, packet, ""} <- Rcon.decode_packet(data) do
+        reply(socket, packet)
+        loop(socket)
+      else
+        _ -> :gen_tcp.close(socket)
       end
     end
 

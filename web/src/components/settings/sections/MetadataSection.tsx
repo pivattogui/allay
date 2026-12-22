@@ -1,9 +1,10 @@
-import { Image, Loader2, Trash2, Upload } from 'lucide-react'
+import { Image, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import {
   type ServerConfig,
@@ -14,6 +15,7 @@ import {
 } from '@/hooks/useServerConfig'
 import { useSystemInfo } from '@/hooks/useSystemInfo'
 import { backendFetch as fetch } from '@/lib/backend'
+import { formatServerType } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores'
 
@@ -25,7 +27,7 @@ interface MetadataSectionProps {
 export function MetadataSection({ serverId, config }: MetadataSectionProps) {
   const [name, setName] = useState(config.name)
   const [port, setPort] = useState(String(config.port))
-  const [_iconKey, setIconKey] = useState(Date.now())
+  const [iconKey, setIconKey] = useState(Date.now())
   const [iconUrl, setIconUrl] = useState<string | null>(null)
   const { toast } = useToast()
   const token = useAuthStore((state) => state.token)
@@ -37,32 +39,35 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
       return
     }
 
+    let objectUrl: string | null = null
+    let isCancelled = false
+
     const fetchIcon = async () => {
       try {
-        const response = await fetch(`/api/servers/${serverId}/icon`, {
+        // The version parameter skips a cached copy right after an upload.
+        const response = await fetch(`/api/servers/${serverId}/icon?v=${iconKey}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
-        if (response.ok) {
-          const blob = await response.blob()
-          const url = URL.createObjectURL(blob)
-          setIconUrl(url)
-        } else {
-          setIconUrl(null)
+        if (!response.ok) {
+          if (!isCancelled) setIconUrl(null)
+          return
         }
+        const blob = await response.blob()
+        if (isCancelled) return
+        objectUrl = URL.createObjectURL(blob)
+        setIconUrl(objectUrl)
       } catch {
-        setIconUrl(null)
+        if (!isCancelled) setIconUrl(null)
       }
     }
 
     fetchIcon()
 
-    // Cleanup blob URL on unmount
     return () => {
-      if (iconUrl) {
-        URL.revokeObjectURL(iconUrl)
-      }
+      isCancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [serverId, config.iconPath, token, iconUrl])
+  }, [serverId, config.iconPath, token, iconKey])
 
   const updateConfig = useUpdateServerConfig(serverId)
   const updatePort = useUpdateServerPort(serverId)
@@ -134,10 +139,8 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
   const isLoading = updateConfig.isPending || uploadIcon.isPending || deleteIcon.isPending
 
   return (
-    <div className="space-y-6 pb-4">
-      {/* Server Name */}
-      <div className="space-y-2">
-        <Label htmlFor="name">Server Name</Label>
+    <div className="flex flex-col gap-10">
+      <Field label="Server Name" htmlFor="name" hint="Display name for the server (1-50 characters)" hintId="name-hint">
         <div className="flex gap-2">
           <Input
             id="name"
@@ -145,85 +148,81 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
             onChange={(e) => setName(e.target.value)}
             placeholder="My Server"
             maxLength={50}
+            aria-describedby="name-hint"
           />
-          <Button onClick={handleSaveName} disabled={name === config.name || isLoading}>
-            {updateConfig.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={handleSaveName}
+            disabled={name === config.name || isLoading}
+            isLoading={updateConfig.isPending}
+          >
+            Save
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">Display name for the server (1-50 characters)</p>
-      </div>
+      </Field>
 
-      {/* Server Port */}
-      <div className="space-y-2">
-        <Label htmlFor="port">Server Port</Label>
+      <Field
+        label="Server Port"
+        htmlFor="port"
+        hint={`${portRange ? `Allowed range: ${portRange.min}–${portRange.max}. ` : ''}Applies on the next start.`}
+        hintId="port-hint"
+      >
         <div className="flex gap-2">
           <Input
             id="port"
             type="number"
+            inputMode="numeric"
             value={port}
             onChange={(e) => setPort(e.target.value)}
             min={portRange?.min}
             max={portRange?.max}
+            aria-describedby="port-hint"
             className="w-40"
+            isMono
           />
-          <Button onClick={handleSavePort} disabled={port === String(config.port) || updatePort.isPending}>
-            {updatePort.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={handleSavePort}
+            disabled={port === String(config.port)}
+            isLoading={updatePort.isPending}
+          >
+            Save
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {portRange ? `Allowed range: ${portRange.min}–${portRange.max}. ` : ''}Applies on the next start.
-        </p>
-      </div>
+      </Field>
 
-      {/* Server Icon */}
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2">
         <Label>Server Icon</Label>
         <div className="flex items-start gap-4">
-          {/* Icon Preview */}
-          <div className="w-16 h-16 border rounded-lg overflow-hidden bg-muted flex items-center justify-center">
+          <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-border bg-well">
             {config.iconPath && iconUrl ? (
-              <img src={iconUrl} alt="Server icon" className="w-full h-full object-cover" />
+              <img src={iconUrl} alt="Server icon" className="size-full object-cover [image-rendering:pixelated]" />
             ) : (
-              <Image className="h-8 w-8 text-muted-foreground" />
+              <Icon glyph={Image} size={20} className="text-faint" />
             )}
           </div>
 
-          {/* Upload Zone */}
-          <div className="flex-1">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
             <div
               {...getRootProps()}
               className={cn(
-                'border-2 border-dashed rounded-lg p-4 text-center cursor-pointer transition-colors',
-                isDragActive ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-primary/50',
+                'flex w-full cursor-pointer flex-col items-center gap-1 rounded-card border border-dashed p-4 text-center transition-colors duration-fast',
+                isDragActive ? 'border-text bg-hover' : 'border-border-strong bg-well hover:bg-hover',
+                uploadIcon.isPending && 'pointer-events-none opacity-50',
               )}
             >
-              <input {...getInputProps()} />
-              {uploadIcon.isPending ? (
-                <Loader2 className="h-6 w-6 animate-spin mx-auto" />
-              ) : (
-                <>
-                  <Upload className="h-6 w-6 mx-auto text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground mt-2">
-                    {isDragActive ? 'Drop image here' : 'Drag & drop or click to upload'}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">PNG, JPG, GIF (max 5MB, will resize to 64x64)</p>
-                </>
-              )}
+              <input {...getInputProps()} aria-label="Upload server icon" />
+              <Icon glyph={Upload} className="text-muted" />
+              <p className="text-13 text-text-2">
+                {isDragActive ? 'Drop image here' : 'Drag & drop or click to upload'}
+              </p>
+              <p className="text-12 text-faint">PNG, JPG, GIF (max 5MB, will resize to 64x64)</p>
             </div>
 
             {config.iconPath && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2 text-destructive"
-                onClick={handleDeleteIcon}
-                disabled={deleteIcon.isPending}
-              >
-                {deleteIcon.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Trash2 className="h-4 w-4 mr-2" />
-                )}
+              <Button variant="danger-ghost" icon={Trash2} onClick={handleDeleteIcon} isLoading={deleteIcon.isPending}>
                 Remove Icon
               </Button>
             )}
@@ -231,21 +230,20 @@ export function MetadataSection({ serverId, config }: MetadataSectionProps) {
         </div>
       </div>
 
-      {/* Server Info (Read-only) */}
-      <div className="grid grid-cols-3 gap-4 pt-4 border-t">
-        <div>
-          <Label className="text-muted-foreground">Type</Label>
-          <p className="font-medium capitalize">{config.type}</p>
+      <dl className="grid grid-cols-3 gap-4 border-t border-border pt-6">
+        <div className="flex flex-col gap-1">
+          <dt className="text-13 text-muted">Type</dt>
+          <dd className="font-mono text-14 text-text">{formatServerType(config.type)}</dd>
         </div>
-        <div>
-          <Label className="text-muted-foreground">Version</Label>
-          <p className="font-medium">{config.version}</p>
+        <div className="flex flex-col gap-1">
+          <dt className="text-13 text-muted">Version</dt>
+          <dd className="font-mono text-14 text-text">{config.version}</dd>
         </div>
-        <div>
-          <Label className="text-muted-foreground">Port</Label>
-          <p className="font-medium">{config.port}</p>
+        <div className="flex flex-col gap-1">
+          <dt className="text-13 text-muted">Port</dt>
+          <dd className="font-mono text-14 text-text">{config.port}</dd>
         </div>
-      </div>
+      </dl>
     </div>
   )
 }

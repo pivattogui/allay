@@ -1,11 +1,13 @@
-import { FolderOpen, FolderPlus, RefreshCw, Upload } from 'lucide-react'
+import { FileText, FolderOpen, FolderPlus, RefreshCw, Upload } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ImportDialog } from '@/components/backups/ImportDialog'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip } from '@/components/ui/tooltip'
 import { getAuthHeaders } from '@/lib/api'
 import { backendFetch as fetch } from '@/lib/backend'
 import { FileBreadcrumb } from './FileBreadcrumb'
@@ -27,16 +29,24 @@ export interface FileEntry {
 interface FileBrowserProps {
   serverId: string
   serverName: string
+  /** Folder to open first, such as `crash-reports` from the crash banner. */
+  initialPath?: string
 }
 
-export function FileBrowser({ serverId }: FileBrowserProps) {
-  const [currentPath, setCurrentPath] = useState('')
+interface OpenFile {
+  path: string
+  entry: FileEntry
+}
+
+export function FileBrowser({ serverId, serverName, initialPath = '' }: FileBrowserProps) {
+  const [currentPath, setCurrentPath] = useState(initialPath)
   const [entries, setEntries] = useState<FileEntry[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedFile, setSelectedFile] = useState<{ path: string; entry: FileEntry } | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
+  const [selectedFile, setSelectedFile] = useState<OpenFile | null>(null)
   const [editorContent, setEditorContent] = useState<string | null>(null)
+  const [savedContent, setSavedContent] = useState('')
   const [editorLoading, setEditorLoading] = useState(false)
-  const [isModified, setIsModified] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [newFolderName, setNewFolderName] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -44,6 +54,8 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
   const [importFile, setImportFile] = useState<File | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<FileEntry | null>(null)
   const [discardCallback, setDiscardCallback] = useState<(() => void) | null>(null)
+
+  const isModified = editorContent !== null && editorContent !== savedContent
 
   const fetchEntries = useCallback(
     async (path: string = '') => {
@@ -62,12 +74,13 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
           const data = await res.json()
           setEntries(data.entries || [])
           setCurrentPath(data.path === '/' ? '' : data.path)
+          setListError(null)
         } else {
           const err = await res.json()
-          toast.error(err.error || 'Failed to load files')
+          setListError(err.error || 'Failed to load files')
         }
       } catch (_err) {
-        toast.error('Failed to load files')
+        setListError('Failed to load files')
       } finally {
         setLoading(false)
       }
@@ -87,12 +100,16 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
     action()
   }
 
+  const closeEditor = () => {
+    setSelectedFile(null)
+    setEditorContent(null)
+    setSavedContent('')
+  }
+
   const handleNavigate = (path: string) => {
     discardAndDo(() => {
-      setSelectedFile(null)
-      setEditorContent(null)
-      setIsModified(false)
-      fetchEntries(path)
+      closeEditor()
+      setCurrentPath(path)
     })
   }
 
@@ -100,7 +117,6 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
     const filePath = currentPath ? `${currentPath}/${entry.name}` : entry.name
     setSelectedFile({ path: filePath, entry })
     setEditorLoading(true)
-    setIsModified(false)
 
     try {
       const res = await fetch(`/api/servers/${serverId}/files/read/${filePath}`, {
@@ -111,23 +127,22 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
         const data = await res.json()
         if (data.tooLarge) {
           toast.error('File is too large to edit (max 1MB)')
-          setSelectedFile(null)
-          setEditorContent(null)
+          closeEditor()
         } else if (data.content === null) {
           toast.info(data.message || 'Cannot edit this file')
-          setSelectedFile(null)
-          setEditorContent(null)
+          closeEditor()
         } else {
           setEditorContent(data.content)
+          setSavedContent(data.content)
         }
       } else {
         const err = await res.json()
         toast.error(err.error || 'Failed to read file')
-        setSelectedFile(null)
+        closeEditor()
       }
     } catch (_err) {
       toast.error('Failed to read file')
-      setSelectedFile(null)
+      closeEditor()
     } finally {
       setEditorLoading(false)
     }
@@ -164,7 +179,7 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
 
       if (res.ok) {
         toast.success('File saved')
-        setIsModified(false)
+        setSavedContent(editorContent)
         fetchEntries(currentPath)
       } else {
         const err = await res.json()
@@ -175,18 +190,6 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
     } finally {
       setIsSaving(false)
     }
-  }
-
-  const handleCloseEditor = () => {
-    discardAndDo(() => {
-      setSelectedFile(null)
-      setEditorContent(null)
-      setIsModified(false)
-    })
-  }
-
-  const handleDeleteRequest = (entry: FileEntry) => {
-    setDeleteTarget(entry)
   }
 
   const executeDelete = async (entry: FileEntry) => {
@@ -200,10 +203,7 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
 
       if (res.ok) {
         toast.success(`${entry.type === 'directory' ? 'Folder' : 'File'} deleted`)
-        if (selectedFile?.path === itemPath) {
-          setSelectedFile(null)
-          setEditorContent(null)
-        }
+        if (selectedFile?.path === itemPath) closeEditor()
         fetchEntries(currentPath)
       } else {
         const err = await res.json()
@@ -233,7 +233,7 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
       if (res.ok) {
         toast.success('Renamed successfully')
         if (selectedFile?.path === oldPath) {
-          setSelectedFile({ ...selectedFile, path: newPath })
+          setSelectedFile({ path: newPath, entry: { ...selectedFile.entry, name: newName } })
         }
         fetchEntries(currentPath)
       } else {
@@ -299,51 +299,74 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Toolbar */}
-      <div className="flex-shrink-0 px-6 py-3 border-b border-border flex items-center justify-between gap-4">
-        <FileBreadcrumb path={currentPath} onNavigate={handleNavigate} />
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => fetchEntries(currentPath)} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setNewFolderName('')} disabled={newFolderName !== null}>
-            <FolderPlus className="h-4 w-4 mr-2" />
-            New Folder
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}>
-            <Upload className="h-4 w-4 mr-2" />
-            Upload
-          </Button>
+    <div className="grid min-h-[32rem] flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(18rem,26.25rem)_minmax(0,1fr)]">
+      <section
+        aria-label="Server files"
+        className="flex min-h-80 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-panel"
+      >
+        <div className="flex h-[3.25rem] shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
+          <div className="min-w-0 flex-1">
+            <FileBreadcrumb rootLabel={serverName} path={currentPath} onNavigate={handleNavigate} />
+          </div>
+          <Tooltip content="Upload files">
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={Upload}
+              onClick={() => setUploadOpen(true)}
+              aria-label="Upload files"
+            />
+          </Tooltip>
+          <Tooltip content="New folder">
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={FolderPlus}
+              onClick={() => setNewFolderName('')}
+              disabled={newFolderName !== null}
+              aria-label="New folder"
+            />
+          </Tooltip>
+          <Tooltip content="Refresh">
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={RefreshCw}
+              onClick={() => fetchEntries(currentPath)}
+              isLoading={loading}
+              aria-label="Refresh"
+            />
+          </Tooltip>
         </div>
-      </div>
 
-      {/* Content */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* File Tree */}
-        <div className="w-1/2 border-r border-border overflow-auto">
-          {loading ? (
-            <div className="p-4 space-y-2">
-              {[...Array(8)].map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size loading placeholders never reorder
-                <Skeleton key={i} className="h-10 w-full" />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {loading && entries.length === 0 ? (
+            <div role="status" aria-label="Loading files" className="flex flex-col gap-3 p-5">
+              {['a', 'b', 'c', 'd', 'e', 'f'].map((key) => (
+                <Skeleton key={key} className="h-4 w-full" />
               ))}
             </div>
-          ) : entries.length === 0 ? (
-            <EmptyState
-              icon={FolderOpen}
-              title="Empty directory"
-              description="This folder has no files or subfolders"
-            />
+          ) : listError ? (
+            <div className="p-4">
+              <ErrorState
+                title="Couldn’t load this folder"
+                description={listError}
+                onRetry={() => fetchEntries(currentPath)}
+              />
+            </div>
+          ) : entries.length === 0 && newFolderName === null ? (
+            <div className="flex flex-col items-start gap-1 px-5 py-6">
+              <Icon glyph={FolderOpen} className="mb-2 text-muted" />
+              <p className="text-14 font-medium text-text">Empty folder</p>
+              <p className="text-13 text-muted">This folder has no files or subfolders</p>
+            </div>
           ) : (
             <FileTree
               entries={entries}
               currentPath={currentPath}
               selectedPath={selectedFile?.path || null}
               onSelect={handleSelect}
-              onDelete={handleDeleteRequest}
+              onDelete={setDeleteTarget}
               onRename={handleRename}
               onDownload={handleDownload}
               newFolderName={newFolderName}
@@ -352,41 +375,38 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
             />
           )}
         </div>
+      </section>
 
-        {/* Editor Panel */}
-        <div className="w-1/2 overflow-hidden">
-          {editorLoading ? (
-            <div className="p-4 space-y-2">
-              <Skeleton className="h-6 w-1/3" />
-              <Skeleton className="h-[calc(100vh-300px)] w-full" />
-            </div>
-          ) : selectedFile && editorContent !== null ? (
-            <FileEditor
-              filePath={selectedFile.path}
-              fileName={selectedFile.entry.name}
-              content={editorContent}
-              sensitive={selectedFile.entry.sensitive}
-              onChange={(content) => {
-                setEditorContent(content)
-                setIsModified(true)
-              }}
-              onSave={handleSave}
-              onClose={handleCloseEditor}
-              isModified={isModified}
-              isSaving={isSaving}
-            />
-          ) : (
-            <div className="h-full flex items-center justify-center text-muted-foreground">
-              <div className="text-center">
-                <FolderOpen className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                <p>Select a file to edit</p>
-              </div>
-            </div>
-          )}
-        </div>
+      <div className="flex min-h-80 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-well">
+        {editorLoading ? (
+          <div role="status" aria-label="Loading file" className="flex flex-col gap-3 p-5">
+            <Skeleton className="h-5 w-48" />
+            {['a', 'b', 'c', 'd'].map((key) => (
+              <Skeleton key={key} className="h-4 w-2/3" />
+            ))}
+          </div>
+        ) : selectedFile && editorContent !== null ? (
+          <FileEditor
+            filePath={selectedFile.path}
+            fileName={selectedFile.entry.name}
+            serverName={serverName}
+            content={editorContent}
+            savedContent={savedContent}
+            sensitive={selectedFile.entry.sensitive}
+            onChange={setEditorContent}
+            onSave={handleSave}
+            onDiscard={() => setEditorContent(savedContent)}
+            isModified={isModified}
+            isSaving={isSaving}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+            <Icon glyph={FileText} size={20} className="text-faint" />
+            <p className="text-14 text-muted">Select a file to edit</p>
+          </div>
+        )}
       </div>
 
-      {/* Upload Dialog */}
       <FileUploader
         serverId={serverId}
         currentPath={currentPath}
@@ -400,7 +420,6 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
         }}
       />
 
-      {/* Import Dialog (triggered by archive detection) */}
       <ImportDialog
         serverId={serverId}
         open={importOpen}
@@ -411,14 +430,13 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
         initialFile={importFile}
       />
 
-      {/* Delete Confirmation */}
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        title={`Delete ${deleteTarget?.type === 'directory' ? 'Folder' : 'File'}`}
-        description={`Are you sure you want to delete "${deleteTarget?.name}"? This cannot be undone.`}
+        title={`Delete ${deleteTarget?.type === 'directory' ? 'folder' : 'file'}?`}
+        description={`Are you sure you want to delete “${deleteTarget?.name}”? This cannot be undone.`}
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => {
@@ -427,7 +445,6 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
         }}
       />
 
-      {/* Unsaved Changes Confirmation */}
       <ConfirmDialog
         open={!!discardCallback}
         onOpenChange={(open) => {
@@ -438,10 +455,8 @@ export function FileBrowser({ serverId }: FileBrowserProps) {
         confirmLabel="Discard"
         variant="destructive"
         onConfirm={() => {
-          if (discardCallback) {
-            setIsModified(false)
-            discardCallback()
-          }
+          setEditorContent(savedContent)
+          discardCallback?.()
           setDiscardCallback(null)
         }}
       />

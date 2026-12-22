@@ -58,7 +58,7 @@ describe('AutomationSection custom restart schedule', () => {
     const input = screen.getByLabelText('Custom cron expression') as HTMLInputElement
     expect(input.value).toBe('15 3 * * 1')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await vi.waitFor(() => expect(mutateAsync).toHaveBeenCalled())
     expect(mutateAsync.mock.calls[0][0]).toMatchObject({ restartSchedule: '15 3 * * 1' })
   })
@@ -67,7 +67,7 @@ describe('AutomationSection custom restart schedule', () => {
     render(<AutomationSection serverId="server-1" config={makeConfig('*/30 * * * *')} />)
 
     fireEvent.change(screen.getByLabelText('Custom cron expression'), { target: { value: '  ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     expect(mutateAsync).not.toHaveBeenCalled()
@@ -89,7 +89,7 @@ describe('AutomationSection custom restart schedule', () => {
     render(<AutomationSection serverId="server-1" config={makeConfig(null)} />)
 
     fireEvent.change(screen.getByLabelText(/Restart Attempt Limit/), { target: { value: '11' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Restart limit must be between 0 and 10' }))
     expect(mutateAsync).not.toHaveBeenCalled()

@@ -1,14 +1,12 @@
-import { AlertTriangle, Loader2, RotateCcw, Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { useServerProperties, useUpdateServerProperties } from '@/hooks/useServerProperties'
+import { SettingsActions, SwitchRow } from '../SettingsControls'
 
 interface GameSettingsSectionProps {
   serverId: string
@@ -99,174 +97,131 @@ export function GameSettingsSection({ serverId, isRunning }: GameSettingsSection
 
   if (isLoading) {
     return (
-      <div className="space-y-4 pb-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
+      <div role="status" aria-label="Loading game rules" className="flex flex-col gap-4">
+        {['a', 'b', 'c', 'd'].map((key) => (
+          <Skeleton key={key} className="h-9 w-full" />
+        ))}
       </div>
     )
   }
 
   if (!properties) {
-    return (
-      <Alert variant="destructive">
-        <AlertTriangle className="h-4 w-4" />
-        <AlertDescription>Failed to load server.properties</AlertDescription>
-      </Alert>
-    )
+    return <ErrorState title="Failed to load server.properties" />
   }
 
   return (
-    <div className="space-y-6 pb-4">
-      {isRunning && (
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>Changes will take effect after server restart</AlertDescription>
-        </Alert>
-      )}
-
-      {/* MOTD */}
-      <div className="space-y-2">
-        <Label htmlFor="motd">Message of the Day (MOTD)</Label>
+    <div className="flex flex-col gap-8">
+      <Field label="Message of the Day (MOTD)" htmlFor="motd" hint="Message displayed in the server list">
         <Input
           id="motd"
           value={settings.motd || ''}
           onChange={(e) => handleChange('motd', e.target.value)}
           placeholder="A Minecraft Server"
         />
-        <p className="text-xs text-muted-foreground">Message displayed in the server list</p>
-      </div>
+      </Field>
 
-      {/* Max Players */}
-      <div className="space-y-2">
-        <Label htmlFor="max-players">Max Players</Label>
-        <Input
-          id="max-players"
-          type="number"
-          min="1"
-          max="1000"
-          value={settings['max-players'] || ''}
-          onChange={(e) => handleChange('max-players', e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">Maximum number of concurrent players (1-1000)</p>
-      </div>
-
-      {/* Difficulty */}
-      <div className="space-y-2">
-        <Label htmlFor="difficulty">Difficulty</Label>
-        <Select value={settings.difficulty} onValueChange={(value) => handleChange('difficulty', value)}>
-          <SelectTrigger id="difficulty">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DIFFICULTY_OPTIONS.map((diff) => (
-              <SelectItem key={diff} value={diff}>
-                {diff.charAt(0).toUpperCase() + diff.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Gamemode */}
-      <div className="space-y-2">
-        <Label htmlFor="gamemode">Default Gamemode</Label>
-        <Select value={settings.gamemode} onValueChange={(value) => handleChange('gamemode', value)}>
-          <SelectTrigger id="gamemode">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {GAMEMODE_OPTIONS.map((mode) => (
-              <SelectItem key={mode} value={mode}>
-                {mode.charAt(0).toUpperCase() + mode.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* View Distance */}
-      <div className="space-y-2">
-        <Label htmlFor="view-distance">View Distance (chunks)</Label>
-        <Input
-          id="view-distance"
-          type="number"
-          min="3"
-          max="32"
-          value={settings['view-distance'] || ''}
-          onChange={(e) => handleChange('view-distance', e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">
-          Render distance in chunks (3-32, higher = more performance impact)
-        </p>
-      </div>
-
-      {/* Spawn Protection */}
-      <div className="space-y-2">
-        <Label htmlFor="spawn-protection">Spawn Protection (blocks)</Label>
-        <Input
-          id="spawn-protection"
-          type="number"
-          min="0"
-          max="100"
-          value={settings['spawn-protection'] || ''}
-          onChange={(e) => handleChange('spawn-protection', e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">
-          Radius around spawn point where non-ops cannot break/place blocks
-        </p>
-      </div>
-
-      {/* Boolean Settings */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <Label htmlFor="pvp">PVP Enabled</Label>
-            <p className="text-xs text-muted-foreground">Allow players to damage each other</p>
-          </div>
-          <Switch
-            id="pvp"
-            checked={settings.pvp === 'true'}
-            onCheckedChange={(checked) => handleBooleanChange('pvp', checked)}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+        <Field label="Max Players" htmlFor="max-players" hint="Maximum number of concurrent players (1-1000)">
+          <Input
+            id="max-players"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="1000"
+            value={settings['max-players'] || ''}
+            onChange={(e) => handleChange('max-players', e.target.value)}
+            isMono
           />
-        </div>
+        </Field>
 
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <Label htmlFor="hardcore">Hardcore Mode</Label>
-            <p className="text-xs text-muted-foreground">Players are banned on death, difficulty locked to hard</p>
-          </div>
-          <Switch
-            id="hardcore"
-            checked={settings.hardcore === 'true'}
-            onCheckedChange={(checked) => handleBooleanChange('hardcore', checked)}
+        <Field label="Difficulty" htmlFor="difficulty">
+          <Select value={settings.difficulty} onValueChange={(value) => handleChange('difficulty', value)}>
+            <SelectTrigger id="difficulty">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DIFFICULTY_OPTIONS.map((diff) => (
+                <SelectItem key={diff} value={diff}>
+                  {diff.charAt(0).toUpperCase() + diff.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field label="Default Gamemode" htmlFor="gamemode">
+          <Select value={settings.gamemode} onValueChange={(value) => handleChange('gamemode', value)}>
+            <SelectTrigger id="gamemode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {GAMEMODE_OPTIONS.map((mode) => (
+                <SelectItem key={mode} value={mode}>
+                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field
+          label="View Distance (chunks)"
+          htmlFor="view-distance"
+          hint="Render distance in chunks (3-32, higher = more performance impact)"
+        >
+          <Input
+            id="view-distance"
+            type="number"
+            inputMode="numeric"
+            min="3"
+            max="32"
+            value={settings['view-distance'] || ''}
+            onChange={(e) => handleChange('view-distance', e.target.value)}
+            isMono
           />
-        </div>
+        </Field>
+
+        <Field
+          label="Spawn Protection (blocks)"
+          htmlFor="spawn-protection"
+          hint="Radius around spawn point where non-ops cannot break/place blocks"
+        >
+          <Input
+            id="spawn-protection"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={settings['spawn-protection'] || ''}
+            onChange={(e) => handleChange('spawn-protection', e.target.value)}
+            isMono
+          />
+        </Field>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex items-center gap-2 pt-4">
-        <Button onClick={handleSave} disabled={!hasChanges || updateProperties.isPending}>
-          {updateProperties.isPending ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              Saving...
-            </>
-          ) : (
-            <>
-              <Save className="h-4 w-4 mr-2" />
-              Save Changes
-            </>
-          )}
-        </Button>
-        {hasChanges && (
-          <Button variant="outline" onClick={handleReset}>
-            <RotateCcw className="h-4 w-4 mr-2" />
-            Reset
-          </Button>
-        )}
+      <div className="flex flex-col gap-6">
+        <SwitchRow
+          id="pvp"
+          label="PVP Enabled"
+          description="Allow players to damage each other"
+          checked={settings.pvp === 'true'}
+          onCheckedChange={(checked) => handleBooleanChange('pvp', checked)}
+        />
+        <SwitchRow
+          id="hardcore"
+          label="Hardcore Mode"
+          description="Players are banned on death, difficulty locked to hard"
+          checked={settings.hardcore === 'true'}
+          onCheckedChange={(checked) => handleBooleanChange('hardcore', checked)}
+        />
       </div>
+
+      <SettingsActions
+        hasChanges={hasChanges}
+        isSaving={updateProperties.isPending}
+        onSave={handleSave}
+        onDiscard={handleReset}
+      />
     </div>
   )
 }

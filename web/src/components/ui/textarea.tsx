@@ -1,20 +1,21 @@
-import * as React from 'react'
+import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
+import { fieldSurface } from './input'
 
-export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
+interface TextareaProps extends ComponentProps<'textarea'> {
+  isMono?: boolean
+}
 
-const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(({ className, ...props }, ref) => {
+export function Textarea({ className, isMono = false, ...props }: TextareaProps) {
   return (
     <textarea
       className={cn(
-        'flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        fieldSurface,
+        'min-h-16 resize-y px-3 py-2.5',
+        isMono && 'font-mono text-13 leading-log',
         className,
       )}
-      ref={ref}
       {...props}
     />
   )
-})
-Textarea.displayName = 'Textarea'
-
-export { Textarea }
+}

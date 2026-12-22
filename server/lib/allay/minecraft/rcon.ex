@@ -15,9 +15,15 @@ defmodule Allay.Minecraft.Rcon do
 
   Minecraft splits command output larger than ~4 KiB across several packets
   with the same id and no end marker. `exec/2` therefore sends a second,
-  empty packet of an unknown type right after the command; Minecraft answers
-  it ("Unknown request") only after the whole command response, so its id
-  marks the end of the output.
+  empty packet of an unknown type; Minecraft answers it ("Unknown request")
+  only after the whole command response, so its id marks the end of the
+  output.
+
+  That marker is sent only once the first response packet has arrived.
+  Minecraft reads one packet per socket read and drops the connection when a
+  read holds more than one, so sending both packets back to back failed with
+  `{:error, :closed}` whenever TCP coalesced them. Minecraft writes the whole
+  response before reading again, so the marker still lands after every chunk.
   """
 
   @auth_type 3
@@ -84,10 +90,12 @@ defmodule Allay.Minecraft.Rcon do
     end
   end
 
-  def exec(%__MODULE__{socket: socket} = conn, command) when is_binary(command) do
+  def exec(%__MODULE__{socket: socket, timeout: timeout} = conn, command)
+      when is_binary(command) do
     with :ok <- :gen_tcp.send(socket, encode_packet(@request_id, @exec_type, command)),
+         {:ok, first, rest} <- recv_packet(socket, timeout, ""),
          :ok <- :gen_tcp.send(socket, encode_packet(@end_marker_id, @end_marker_type, "")) do
-      collect_response(conn, "", [])
+      collect_response(conn, rest, [first.body])
     end
   end
 

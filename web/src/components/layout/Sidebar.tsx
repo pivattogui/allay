@@ -1,127 +1,180 @@
-import { ChevronRight, KeyRound, LayoutGrid, LogOut, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { Archive, ChevronLeft, Folder, PanelLeft, Plus, Server, Settings, Terminal } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
+import { AllayMark } from '@/components/brand/AllayMark'
+import { StateMark } from '@/components/ui/chip'
+import { Icon } from '@/components/ui/icon'
+import { Tooltip } from '@/components/ui/tooltip'
 import { useServers } from '@/hooks/useServers'
+import { matchServerPath, type ServerSection, serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores'
-import { ChangePasswordDialog } from './ChangePasswordDialog'
+import type { Server as ServerRecord } from '@/types/server'
+import { AccountMenu } from './AccountMenu'
+import { NavItem } from './NavItem'
+import { ServerSwitcher } from './ServerSwitcher'
+import { UsageSummary } from './UsageSummary'
 
-export function Sidebar() {
-  const location = useLocation()
-  const currentPath = location.pathname
+const sectionLinks: { section: ServerSection; label: string; icon: typeof Archive }[] = [
+  { section: 'console', label: 'Console', icon: Terminal },
+  { section: 'backups', label: 'Backups', icon: Archive },
+  { section: 'files', label: 'Files', icon: Folder },
+  { section: 'settings', label: 'Settings', icon: Settings },
+]
+
+interface SidebarProps {
+  isCollapsed?: boolean
+  onToggleCollapsed?: () => void
+  /** Called after any navigation, so the mobile sheet can close. */
+  onNavigate?: () => void
+}
+
+export function Sidebar({ isCollapsed = false, onToggleCollapsed, onNavigate }: SidebarProps) {
+  const { pathname } = useLocation()
   const { data: servers = [] } = useServers()
-  const logout = useAuthStore((s) => s.logout)
-  const [isChangingPassword, setIsChangingPassword] = useState(false)
-
-  const isActive = (path: string) => {
-    if (path === '/servers' && currentPath === '/servers') return true
-    if (path !== '/servers' && currentPath.startsWith(path)) return true
-    return false
-  }
-
-  const runningServers = servers.filter((s) => s.status.state === 'running').length
+  const serverMatch = matchServerPath(pathname)
+  const currentServer = serverMatch ? servers.find((server) => server.id === serverMatch.id) : undefined
 
   return (
-    <div className="flex h-screen w-[220px] flex-col border-r border-border bg-background">
-      {/* Logo */}
-      <div className="flex h-14 items-center px-4">
-        <Link to="/servers" className="flex items-center gap-2.5">
-          <img src="/allay-icon.svg" alt="Allay" className="h-7 w-7" />
-          <span className="font-semibold text-foreground tracking-wide">Allay</span>
+    <div className="flex h-full min-h-0 flex-col gap-5 px-3 pt-4 pb-3">
+      <div className={cn('flex items-center gap-2 px-2', isCollapsed && 'flex-col gap-3 px-0')}>
+        <Link
+          to="/servers"
+          onClick={onNavigate}
+          className="flex min-w-0 items-center gap-2 rounded-control py-1"
+          aria-label="Allay, all servers"
+        >
+          <AllayMark />
+          {!isCollapsed && <span className="text-16 font-medium text-text">Allay</span>}
         </Link>
-      </div>
-
-      <Separator />
-
-      {/* Navigation */}
-      <ScrollArea className="flex-1 px-3 py-4">
-        <div className="space-y-1">
-          <Link to="/servers">
-            <Button
-              variant={currentPath === '/servers' ? 'secondary' : 'ghost'}
-              className="w-full justify-start"
-              size="sm"
+        {onToggleCollapsed && (
+          <Tooltip content={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isCollapsed}
+              className={cn(
+                'grid size-7 place-items-center rounded-control text-faint transition-colors duration-fast hover:bg-hover hover:text-text',
+                !isCollapsed && 'ml-auto',
+              )}
             >
-              <LayoutGrid className="mr-2 h-4 w-4" />
-              Overview
-            </Button>
-          </Link>
-        </div>
-
-        <div className="mt-6">
-          <div className="flex items-center justify-between px-2 mb-2">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Servers</span>
-            <span className="text-xs text-muted-foreground">
-              {runningServers}/{servers.length}
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            {servers.map((server) => (
-              <Link key={server.id} to={`/servers/${server.id}`}>
-                <Button
-                  variant={isActive(`/servers/${server.id}`) ? 'secondary' : 'ghost'}
-                  className="w-full justify-start group"
-                  size="sm"
-                >
-                  <span
-                    className={cn(
-                      'mr-2 h-2 w-2 rounded-full',
-                      server.status.state === 'running' && 'bg-green-500 status-pulse',
-                      server.status.state === 'starting' && 'bg-yellow-500',
-                      server.status.state === 'stopping' && 'bg-yellow-500',
-                      server.status.state === 'crashed' && 'bg-red-500',
-                      server.status.state === 'stopped' && 'bg-muted-foreground',
-                    )}
-                  />
-                  <span className="truncate flex-1 text-left">{server.name}</span>
-                  <ChevronRight className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity" />
-                </Button>
-              </Link>
-            ))}
-
-            {servers.length === 0 && (
-              <p className="px-2 py-4 text-sm text-muted-foreground text-center">No servers yet</p>
-            )}
-          </div>
-
-          <Link to="/servers/new" className="block mt-2">
-            <Button variant="outline" className="w-full justify-start" size="sm">
-              <Plus className="mr-2 h-4 w-4" />
-              New Server
-            </Button>
-          </Link>
-        </div>
-      </ScrollArea>
-
-      <Separator />
-
-      {/* Footer */}
-      <div className="p-3 space-y-1">
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-muted-foreground"
-          size="sm"
-          onClick={() => setIsChangingPassword(true)}
-        >
-          <KeyRound className="mr-2 h-4 w-4" />
-          Change password
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-muted-foreground hover:text-destructive"
-          size="sm"
-          onClick={logout}
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          Logout
-        </Button>
+              <Icon glyph={PanelLeft} />
+            </button>
+          </Tooltip>
+        )}
       </div>
 
-      <ChangePasswordDialog open={isChangingPassword} onOpenChange={setIsChangingPassword} />
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        {serverMatch && currentServer ? (
+          <ServerNav
+            server={currentServer}
+            servers={servers}
+            section={serverMatch.section}
+            isCollapsed={isCollapsed}
+            onNavigate={onNavigate}
+          />
+        ) : (
+          <GlobalNav pathname={pathname} servers={servers} isCollapsed={isCollapsed} onNavigate={onNavigate} />
+        )}
+      </nav>
+
+      <div className="flex flex-col gap-3">
+        {!isCollapsed && <UsageSummary />}
+        <div className="h-px bg-border" />
+        <AccountMenu isCollapsed={isCollapsed} />
+      </div>
     </div>
+  )
+}
+
+interface GlobalNavProps {
+  pathname: string
+  servers: ServerRecord[]
+  isCollapsed: boolean
+  onNavigate?: () => void
+}
+
+function GlobalNav({ pathname, servers, isCollapsed, onNavigate }: GlobalNavProps) {
+  return (
+    <>
+      <NavItem
+        to="/servers"
+        label="Servers"
+        icon={Server}
+        isActive={pathname === '/servers'}
+        isCollapsed={isCollapsed}
+        onNavigate={onNavigate}
+      />
+      {servers.length > 0 && (
+        <div className="mt-3 flex flex-col gap-0.5">
+          {!isCollapsed && <p className="px-3 pb-1.5 text-12 text-faint">Your servers</p>}
+          {servers.map((server) => (
+            <NavItem
+              key={server.id}
+              to={serverPath(server.id)}
+              label={server.name}
+              leading={<StateMark state={server.status.state} className={isCollapsed ? undefined : 'ml-1'} />}
+              trailing={
+                <span
+                  className={cn(
+                    'font-mono text-12',
+                    server.status.state === 'crashed' ? 'text-bad' : 'text-faint group-hover/nav:text-muted',
+                  )}
+                >
+                  {server.status.state}
+                </span>
+              }
+              isCollapsed={isCollapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+      )}
+      <div className="mt-1.5">
+        <NavItem
+          to="/servers/new"
+          label="New server"
+          icon={Plus}
+          isActive={pathname === '/servers/new'}
+          isCollapsed={isCollapsed}
+          onNavigate={onNavigate}
+        />
+      </div>
+    </>
+  )
+}
+
+interface ServerNavProps {
+  server: ServerRecord
+  servers: ServerRecord[]
+  section: ServerSection
+  isCollapsed: boolean
+  onNavigate?: () => void
+}
+
+function ServerNav({ server, servers, section, isCollapsed, onNavigate }: ServerNavProps) {
+  return (
+    <>
+      <NavItem to="/servers" label="All servers" icon={ChevronLeft} isCollapsed={isCollapsed} onNavigate={onNavigate} />
+      <div className="mt-3 mb-4">
+        <ServerSwitcher
+          current={server}
+          servers={servers}
+          section={section}
+          isCollapsed={isCollapsed}
+          onNavigate={onNavigate}
+        />
+      </div>
+      {sectionLinks.map((link) => (
+        <NavItem
+          key={link.section}
+          to={serverPath(server.id, link.section)}
+          label={link.label}
+          icon={link.icon}
+          isActive={section === link.section}
+          isCollapsed={isCollapsed}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </>
   )
 }
