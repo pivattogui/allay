@@ -192,7 +192,7 @@ allay/
 └── compose.dev.yaml  PostgreSQL for local development
 ```
 
-Architecture rules and conventions for contributors are in [`AGENTS.md`](AGENTS.md).
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening an issue or pull request; architecture rules are in [`AGENTS.md`](AGENTS.md).
 
 ---
 

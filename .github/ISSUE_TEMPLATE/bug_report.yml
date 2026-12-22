@@ -1,0 +1,82 @@
+name: Bug report
+description: Something in Allay does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Before you continue, check the [troubleshooting guide](https://github.com/pivattogui/allay/blob/main/docs/guide/troubleshooting.md) and search the existing issues.
+
+        **Security vulnerabilities must not be reported here.** Follow the [security policy](https://github.com/pivattogui/allay/security/policy) instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of steps that triggers the problem.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Allay version
+      description: The output of `docker compose exec allay bin/allay version`. `latest` is not enough.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      options:
+        - Default compose.yaml
+        - Modified compose.yaml
+        - Image without Compose
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: Operating system and CPU architecture of the machine running Allay.
+      placeholder: "Ubuntu 24.04, amd64"
+    validations:
+      required: true
+  - type: dropdown
+    id: reverse-proxy
+    attributes:
+      label: Reverse proxy
+      description: Is Allay reached through a reverse proxy?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft server
+      description: Software and version of the affected server, if the problem concerns one.
+      placeholder: "Paper 1.21.4"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant part of `docker compose logs allay`, and of the server console if the problem concerns a Minecraft server. Remove anything private.
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Screenshots, browser and version for interface problems, or anything else that helps.
