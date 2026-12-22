@@ -26,9 +26,6 @@
 
 Allay replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts with a single web panel. Your worlds, backups and server JARs stay on infrastructure you control; Allay only adds the panel around them.
 
-> [!IMPORTANT]
-> Allay is in active development and has not reached a stable release. Interfaces and stored configuration may change between versions, so pin an image tag in production.
-
 ## Quick start
 
 All you need is Docker with Compose. Cloning the repository is not required:
@@ -82,7 +79,7 @@ The [user guide](docs/guide/README.md) covers the rest: your first server, impor
 | Create a server | Edit files in the browser |
 |---|---|
 | ![New server form with new world, backup and archive sources](docs/assets/create-server.webp) | ![File manager with server.properties open in the editor](docs/assets/file-editor.webp) |
-| **Back up and restore** | **Configure without SSH** |
+| **Backup and restore** | **Configure without SSH** |
 | ![Backups page with the automatic schedule and the archive list](docs/assets/backups.webp) | ![Server settings with identity, resources, version and automation sections](docs/assets/settings.webp) |
 
 ## Configuration

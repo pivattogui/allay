@@ -99,7 +99,7 @@ It runs `mix check` in `server` and `pnpm lint`, `pnpm test`, and `pnpm build` i
 
 ## Releasing
 
-Images are published only by hand, never by a push to `main`. Run the `Release image` workflow from the GitHub Actions tab on `main` with a `MAJOR.MINOR.PATCH` version, or `gh workflow run release.yml -f version=1.0.0`. It rejects a malformed or already released version, runs the CI checks, publishes `ghcr.io/pivattogui/allay:<version>` and moves `latest` to it for `linux/amd64` and `linux/arm64`, then tags the commit `v<version>`.
+Images are published only by hand, never by a push to `main`. Run the `Release image` workflow from the GitHub Actions tab on `main` with a `MAJOR.MINOR.PATCH` version, or `gh workflow run release.yml -f version=1.0.0`. It rejects a malformed or already released version, runs the CI checks, publishes `ghcr.io/pivattogui/allay:<version>` and moves `latest` to it for `linux/amd64` and `linux/arm64`, then tags the commit `v<version>` and publishes a GitHub release for that tag with generated notes.
 
 The version exists only in that input: the workflow passes it to the `Dockerfile` as `APP_VERSION`, which `server/mix.exs` reads, so no file is bumped before a release. Local builds report `0.0.0-dev`.
 
