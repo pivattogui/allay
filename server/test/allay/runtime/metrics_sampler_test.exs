@@ -114,6 +114,16 @@ defmodule Allay.Runtime.MetricsSamplerTest do
     assert %DateTime{} = PlayerActivity.last_seen_at(id)
   end
 
+  test "tracks players when ps is unavailable", %{server_id: id} do
+    pid = start_sampler!(id, ps_fun: fn _ -> {:error, :ps_unavailable} end)
+
+    Event.broadcast(id, :log, log_line("Steve joined the game"))
+
+    assert MetricsSampler.current_players(pid) == 1
+    assert %DateTime{} = PlayerActivity.last_seen_at(id)
+    assert Process.alive?(pid)
+  end
+
   test "dead pid stops broadcasting", %{server_id: id} do
     start_sampler!(id, ps_fun: fn _ -> {:error, :dead} end)
     refute_receive %Event{type: :metrics}, 300

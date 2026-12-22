@@ -36,7 +36,7 @@ RUN mix compile && mix release
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      wget apt-transport-https gnupg curl ca-certificates libstdc++6 libncurses6 locales tar \
+      wget apt-transport-https gnupg curl ca-certificates libstdc++6 libncurses6 locales tar procps \
  && wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public \
       | gpg --dearmor -o /usr/share/keyrings/adoptium.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" \

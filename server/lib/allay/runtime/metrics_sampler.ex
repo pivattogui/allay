@@ -138,8 +138,17 @@ defmodule Allay.Runtime.MetricsSampler do
     }
   end
 
+  # System.cmd raises when ps is missing, and a crash here would also stop
+  # player tracking, which the idle-backup rule depends on.
   defp default_ps(os_pid) do
-    case System.cmd("ps", ["-o", "rss=,pcpu=", "-p", Integer.to_string(os_pid)]) do
+    case System.find_executable("ps") do
+      nil -> {:error, :ps_unavailable}
+      ps -> run_ps(ps, os_pid)
+    end
+  end
+
+  defp run_ps(ps, os_pid) do
+    case System.cmd(ps, ["-o", "rss=,pcpu=", "-p", Integer.to_string(os_pid)]) do
       {output, 0} ->
         [rss, cpu] = output |> String.trim() |> String.split(~r/\s+/, parts: 2)
         {:ok, %{rss_kb: String.to_integer(rss), cpu_percent: parse_float(cpu)}}

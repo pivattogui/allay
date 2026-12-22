@@ -25,5 +25,12 @@ jobs:
           context: .
           platforms: linux/amd64
           push: false
+          load: true
+          tags: allay:check
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # MetricsSampler shells out to ps; 1.0.0 shipped without it, which
+      # silently disabled metrics and player tracking.
+      - name: Check ps exists in the image
+        run: docker run --rm --entrypoint sh allay:check -c 'command -v ps'
