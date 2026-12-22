@@ -4,7 +4,7 @@ defmodule Allay.MixProject do
   def project do
     [
       app: :allay,
-      version: "0.1.0",
+      version: System.get_env("APP_VERSION", "0.0.0-dev"),
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,

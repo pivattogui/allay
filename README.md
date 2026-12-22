@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example 
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLAY_VERSION` | `latest` | Image tag. Pin one in production. |
+| `ALLAY_VERSION` | `latest` | Image tag: a released version such as `1.0.0`, or `latest` for the newest release. Pin a version in production. |
 | `ALLAY_HTTP_PORT` | `8080` | Host port for the panel. |
 | `ALLAY_ORIGIN` | empty | Public URL, needed only behind a TLS-terminating reverse proxy (e.g. `https://allay.example`). |
 | `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | TCP port range published for Minecraft servers. |
