@@ -10,7 +10,7 @@ docker compose exec allay bin/allay version
 
 ## Before you upgrade
 
-1. Read the release notes of every version between yours and the new one on the [Releases](https://github.com/pivattogui/allay/releases) page. Until 1.0.0, any release may change stored configuration.
+1. Read the release notes of every version between yours and the new one on the [Releases](https://github.com/pivattogui/allay/releases) page.
 2. Dump the database. A new version may migrate it, and older versions cannot read a migrated database:
 
    ```bash
