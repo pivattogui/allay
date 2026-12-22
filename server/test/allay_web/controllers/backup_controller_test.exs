@@ -64,6 +64,21 @@ defmodule AllayWeb.BackupControllerTest do
     end
   end
 
+  describe "GET /api/backups" do
+    test "200 lists completed backups of every server with the server name and version",
+         %{conn: conn, data_dir: data_dir} do
+      server = seeded_server(data_dir, %{name: "Survival"})
+      completed = insert_backup(server, %{server_type: "paper", server_version: "1.21.11"})
+      insert_backup(server, %{status: "failed"})
+
+      assert %{"backups" => [wire]} = json_response(get(conn, ~p"/api/backups"), 200)
+      assert wire["id"] == completed.id
+      assert wire["serverName"] == "Survival"
+      assert wire["serverType"] == "paper"
+      assert wire["serverVersion"] == "1.21.11"
+    end
+  end
+
   describe "GET /api/backups/:serverId" do
     test "200 lists backups and config", %{conn: conn, data_dir: data_dir} do
       server = seeded_server(data_dir)

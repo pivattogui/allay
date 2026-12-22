@@ -106,6 +106,69 @@ defmodule AllayWeb.ServerControllerTest do
       assert wire["status"] == %{"state" => "stopped"}
     end
 
+    test "maps the source and the camelCase initial properties", %{conn: conn} do
+      data_dir = Path.join(System.tmp_dir!(), "create-src-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf!(data_dir) end)
+      Application.put_env(:allay, :data_dir, data_dir)
+      on_exit(fn -> Application.put_env(:allay, :data_dir, "data") end)
+
+      JavaRegistry.put(%{21 => "/fake/java21/bin/java"})
+      on_exit(fn -> JavaRegistry.put(%{}) end)
+
+      Req.Test.stub(Allay.Minecraft.APIStub, fn c ->
+        case c.host do
+          "launchermeta.mojang.com" -> Req.Test.json(c, @manifest)
+          "piston-meta.example" -> Req.Test.json(c, @meta)
+          "piston-data.example" -> Plug.Conn.send_resp(c, 200, "PK fake jar")
+        end
+      end)
+
+      conn =
+        post(conn, ~p"/api/servers", %{
+          "name" => "Fresh",
+          "type" => "vanilla",
+          "version" => "1.21.11",
+          "port" => 25_565,
+          "eulaAccepted" => true,
+          "source" => %{"kind" => "blank"},
+          "properties" => %{"levelSeed" => "allay", "maxPlayers" => 4, "onlineMode" => false}
+        })
+
+      assert %{"server" => %{"directory" => directory}} = json_response(conn, 201)
+      props = File.read!(Path.join(directory, "server.properties"))
+      assert props =~ "level-seed=allay"
+      assert props =~ "max-players=4"
+      assert props =~ "online-mode=false"
+    end
+
+    test "400 INVALID_SOURCE for an unknown source kind", %{conn: conn} do
+      body = %{
+        "name" => "Fresh",
+        "type" => "vanilla",
+        "version" => "1.21.11",
+        "port" => 25_565,
+        "eulaAccepted" => true,
+        "source" => %{"kind" => "ftp"}
+      }
+
+      assert %{"code" => "INVALID_SOURCE"} =
+               json_response(post(conn, ~p"/api/servers", body), 400)
+    end
+
+    test "404 BACKUP_NOT_FOUND for an unknown backup source", %{conn: conn} do
+      body = %{
+        "name" => "Fresh",
+        "type" => "vanilla",
+        "version" => "1.21.11",
+        "port" => 25_565,
+        "eulaAccepted" => true,
+        "source" => %{"kind" => "backup", "backupId" => Ecto.UUID.generate()}
+      }
+
+      assert %{"code" => "BACKUP_NOT_FOUND"} =
+               json_response(post(conn, ~p"/api/servers", body), 404)
+    end
+
     test "400 VALIDATION_ERROR with details on invalid body", %{conn: conn} do
       conn =
         post(conn, ~p"/api/servers", %{"name" => "", "type" => "vanilla", "eulaAccepted" => true})

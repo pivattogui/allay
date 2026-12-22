@@ -136,6 +136,93 @@ defmodule Allay.Servers.Import.ExtractorTest do
     end
   end
 
+  describe "extract_selection/6 — target level-name" do
+    test "renames a single custom-named world and its siblings to the server's world" do
+      {archive, _scratch} =
+        tar_archive(%{
+          "survival/level.dat" => "lvl",
+          "survival_nether/level.dat" => "nether-meta",
+          "survival_nether/DIM-1/region/r.0.0.mca" => "nether"
+        })
+
+      server_dir = server_dir()
+
+      selected = [
+        "survival/level.dat",
+        "survival_nether/level.dat",
+        "survival_nether/DIM-1/region/r.0.0.mca"
+      ]
+
+      assert {:ok, imported} =
+               Extractor.extract_selection(archive, selected, selected, server_dir, nil, "world")
+
+      assert File.read!(Path.join(server_dir, "world/level.dat")) == "lvl"
+      assert File.read!(Path.join(server_dir, "world_nether/DIM-1/region/r.0.0.mca")) == "nether"
+      refute File.exists?(Path.join(server_dir, "survival"))
+      assert "world/level.dat" in imported
+    end
+
+    test "wraps a bare world under the given level-name" do
+      {archive, _scratch} = tar_archive(%{"level.dat" => "lvl", "region/r.0.0.mca" => "reg"})
+      server_dir = server_dir()
+      original = ["level.dat", "region/", "region/r.0.0.mca"]
+      selected = ["level.dat", "region/r.0.0.mca"]
+
+      assert {:ok, _} =
+               Extractor.extract_selection(archive, original, selected, server_dir, nil, "hub")
+
+      assert File.read!(Path.join(server_dir, "hub/level.dat")) == "lvl"
+      assert File.read!(Path.join(server_dir, "hub/region/r.0.0.mca")) == "reg"
+    end
+  end
+
+  describe "destination_mapper/3" do
+    test "keeps names when the archive world already matches the level-name" do
+      to_destination =
+        Extractor.destination_mapper(["world/level.dat"], ["world/level.dat"], "world")
+
+      assert to_destination.("world/level.dat") == "world/level.dat"
+    end
+
+    test "keeps names when the archive holds several worlds" do
+      entries = ["lobby/level.dat", "survival/level.dat"]
+      to_destination = Extractor.destination_mapper(entries, entries, "world")
+
+      assert to_destination.("lobby/level.dat") == "lobby/level.dat"
+      assert to_destination.("survival/level.dat") == "survival/level.dat"
+    end
+
+    test "keeps names when the target folder is already taken in the archive" do
+      entries = ["survival/level.dat", "world/readme.txt"]
+      to_destination = Extractor.destination_mapper(entries, entries, "world")
+
+      assert to_destination.("survival/level.dat") == "survival/level.dat"
+    end
+
+    test "renames a selected Nether even when its overworld is not selected" do
+      entries = ["survival/level.dat", "survival_nether/level.dat", "survival_nether/DIM-1/x"]
+      to_destination = Extractor.destination_mapper(entries, ["survival_nether/DIM-1/x"], "world")
+
+      assert to_destination.("survival_nether/DIM-1/x") == "world_nether/DIM-1/x"
+    end
+  end
+
+  describe "read_member/3" do
+    test "reads one file by its normalized path, re-prepending the stripped root" do
+      archive = rooted_tar("backup", %{"server.properties" => "level-name=hub\n"})
+
+      assert {:ok, "level-name=hub\n"} =
+               Extractor.read_member(archive, "server.properties", "backup")
+
+      assert :error = Extractor.read_member(archive, "missing.txt", "backup")
+    end
+
+    test "reads from a zip" do
+      archive = zip_archive(%{"server.properties" => "level-name=hub\n"})
+      assert {:ok, "level-name=hub\n"} = Extractor.read_member(archive, "server.properties", nil)
+    end
+  end
+
   describe "extract_selection/4 — zip" do
     test "extracts selected paths, stripping nothing for flat archives" do
       archive = zip_archive(%{"world/level.dat" => "lvl", "server.properties" => "props"})

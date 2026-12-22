@@ -422,6 +422,22 @@ defmodule Allay.BackupsTest do
       assert leftovers == []
     end
 
+    test "restoring a Paper backup onto a server now on Vanilla converts the world layout" do
+      {scope, server, data_dir} = seed_server()
+      nether = Path.join(server.directory, "world_nether/DIM-1/region/r.0.0.mca")
+      File.mkdir_p!(Path.dirname(nether))
+      File.write!(nether, "nether-chunk")
+      {:ok, backup} = Backups.create_backup(scope, server.id, "manual", data_dir: data_dir)
+
+      assert server.type == "vanilla"
+      assert :ok = Backups.restore_backup(scope, server.id, backup.id, data_dir: data_dir)
+
+      assert File.read!(Path.join(server.directory, "world/DIM-1/region/r.0.0.mca")) ==
+               "nether-chunk"
+
+      refute File.exists?(Path.join(server.directory, "world_nether"))
+    end
+
     test "keeps plugin and mod jars across a restore" do
       {scope, server, data_dir} = seed_server()
       {:ok, backup} = Backups.create_backup(scope, server.id, "manual", data_dir: data_dir)

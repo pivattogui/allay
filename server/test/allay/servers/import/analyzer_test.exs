@@ -128,6 +128,25 @@ defmodule Allay.Servers.Import.AnalyzerTest do
                Analyzer.categorize(["world/level.dat", "world/region/r.0.0.mca"])
     end
 
+    test "recognizes a world saved under a custom level-name, with its Paper siblings" do
+      result =
+        Analyzer.categorize([
+          "survival/level.dat",
+          "survival/region/r.0.0.mca",
+          "survival_nether/level.dat",
+          "survival_nether/DIM-1/region/r.0.0.mca",
+          "server.properties"
+        ])
+
+      assert Enum.sort(result.world) == ["survival/", "survival_nether/"]
+      assert result.configs == ["server.properties"]
+    end
+
+    test "does not treat a level.dat inside plugins or logs as a world" do
+      result = Analyzer.categorize(["plugins/level.dat", "logs/level.dat"])
+      assert result.world == []
+    end
+
     test "categorizes exact config patterns in order" do
       assert %{configs: ["server.properties", "bukkit.yml", "spigot.yml"]} =
                Analyzer.categorize(["server.properties", "bukkit.yml", "spigot.yml"])

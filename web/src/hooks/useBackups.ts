@@ -4,10 +4,11 @@ import {
   createBackup,
   deleteBackup,
   fetchBackups,
+  fetchCompletedBackups,
   restoreBackup,
   updateBackupConfig,
 } from '../lib/api'
-import { serverKeys } from '../lib/queryKeys'
+import { backupKeys, serverKeys } from '../lib/queryKeys'
 
 export function useBackups(serverId: string, refetchInterval?: number) {
   return useQuery({
@@ -15,6 +16,14 @@ export function useBackups(serverId: string, refetchInterval?: number) {
     queryFn: () => fetchBackups(serverId),
     enabled: !!serverId,
     refetchInterval: refetchInterval,
+  })
+}
+
+export function useCompletedBackups(enabled: boolean) {
+  return useQuery({
+    queryKey: backupKeys.completed,
+    queryFn: fetchCompletedBackups,
+    enabled,
   })
 }
 

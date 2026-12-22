@@ -18,3 +18,7 @@ export function isDowngrade(fromVersion: string, toVersion: string): boolean {
   }
   return false
 }
+
+export function isVersionAtLeast(version: string, minimum: string): boolean {
+  return !isDowngrade(minimum, version)
+}

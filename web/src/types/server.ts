@@ -36,5 +36,14 @@ export interface Backup {
   sizeBytes: number
   type: 'manual' | 'scheduled' | 'pre-import'
   status: 'pending' | 'completed' | 'failed'
+  // Null for backups taken before Allay recorded the software that wrote them.
+  serverType: string | null
+  serverVersion: string | null
   createdAt: string
+}
+
+/** A completed backup of any server, offered as the source of a new server. */
+export interface SourceBackup extends Backup {
+  serverId: string
+  serverName: string
 }

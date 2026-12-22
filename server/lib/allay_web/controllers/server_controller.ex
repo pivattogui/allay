@@ -27,7 +27,14 @@ defmodule AllayWeb.ServerController do
   def create(conn, params) do
     scope = conn.assigns.current_scope
 
-    with {:ok, server} <- Servers.create_server(scope, ServerParams.to_attrs(params)) do
+    with {:ok, source} <- creation_source(params),
+         attrs =
+           params
+           |> ServerParams.to_attrs()
+           |> Map.put(:source, source)
+           |> Map.put(:properties, ServerParams.to_initial_properties(params)),
+         opts = [confirm_downgrade: params["confirmDowngrade"] == true],
+         {:ok, server} <- Servers.create_server(scope, attrs, opts) do
       conn
       |> put_status(:created)
       |> render(:show, server: server, status: Runtime.status(server.id))
@@ -70,6 +77,13 @@ defmodule AllayWeb.ServerController do
           toVersion: result.migration.to_version
         }
       })
+    end
+  end
+
+  defp creation_source(params) do
+    case ServerParams.to_source(params) do
+      {:ok, source} -> {:ok, source}
+      :error -> {:error, :invalid_server_source}
     end
   end
 

@@ -16,6 +16,8 @@ defmodule AllayWeb.BackupJSON do
       sizeBytes: backup.size_bytes,
       type: backup.type,
       status: backup.status,
+      serverType: backup.server_type,
+      serverVersion: backup.server_version,
       createdAt: DateTime.to_iso8601(backup.inserted_at)
     }
   end

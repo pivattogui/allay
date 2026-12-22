@@ -22,6 +22,7 @@ defmodule Allay.Servers do
   alias Allay.Servers.Provisioner
   alias Allay.Servers.RuntimeBridge
   alias Allay.Servers.Server
+  alias Allay.Servers.WorldLayout
 
   @active_states [:running, :starting]
   @migratable_types ["vanilla", "paper"]
@@ -60,8 +61,10 @@ defmodule Allay.Servers do
   @doc """
   Provisions a new server. Delegates to `Allay.Servers.Provisioner` once
   `attrs` carries `eula_accepted: true`; otherwise `{:error, :eula_not_accepted}`.
+  `attrs` may also carry the provisioning `:source` and initial `:properties`.
 
-  `opts` accepts `:data_dir` to override the configured data directory (tests).
+  `opts` accepts `:confirm_downgrade` and `:data_dir` (tests), forwarded to the
+  provisioner.
   """
   def create_server(%Scope{} = scope, attrs, opts \\ []) do
     # Provisioning writes eula=true on the user's behalf, which is only
@@ -120,6 +123,11 @@ defmodule Allay.Servers do
   @doc "Starts a staged archive import for a stopped server."
   def begin_import(%Scope{} = scope, server_id, filename, opts \\ []) do
     Import.begin(scope, server_id, filename, opts)
+  end
+
+  @doc "Starts a staged archive upload that a new server will be created from."
+  def begin_import_for_new_server(%Scope{} = scope, filename, opts \\ []) do
+    Import.begin_for_new_server(scope, filename, opts)
   end
 
   @doc "Analyzes a staged server archive."
@@ -591,8 +599,9 @@ defmodule Allay.Servers do
   @doc """
   Migrates a server to a new type/version: type guard → server 404 →
   running/starting guard → downgrade guard → java gate → manual backup → jar
-  download → atomic jar swap + row update. A failed swap or row update puts
-  the previous server.jar back; the pre-migration backup covers the world.
+  download → world layout conversion (to Vanilla only) → atomic jar swap +
+  row update. A failed swap or row update puts the previous server.jar back;
+  the pre-migration backup covers the world.
 
   `type` must be "vanilla" | "paper". `opts` accepts `:confirm_downgrade`
   (required to move to an older version) plus `:data_dir`, `:runtime`, and
@@ -602,8 +611,9 @@ defmodule Allay.Servers do
   to_version}}}` with the PRE-update values, or one of `{:error,
   :invalid_server_type}`, `{:error, :not_found}`,
   `{:error, :migration_server_running}`, `{:error, :downgrade_not_confirmed}`,
-  the java-gate error tuples, `{:error, {:backup_failed, _}}`, or `{:error,
-  {:jar_download_failed, message}}`.
+  the java-gate error tuples, `{:error, {:backup_failed, _}}`, `{:error,
+  {:world_layout_failed, reason}}`, or `{:error, {:jar_download_failed,
+  message}}`.
   """
   def migrate_server(%Scope{} = scope, id, type, version, opts \\ []) do
     OperationLock.run(id, :migration, fn ->
@@ -621,6 +631,7 @@ defmodule Allay.Servers do
          {:ok, major} <- JavaGate.assert_available(type, version),
          {:ok, backup} <- create_migration_backup(scope, server.id, opts),
          {:ok, jar_path} <- fetch_migration_jar(type, version, opts),
+         :ok <- prepare_world_layout(server, type),
          :ok <- swap_server_jar(server, jar_path, &update_migrated_row(&1, type, version, major)) do
       {:ok,
        %{
@@ -660,6 +671,18 @@ defmodule Allay.Servers do
       {:error, message} -> {:error, {:jar_download_failed, message}}
     end
   end
+
+  # Runs before the jar swap so a conversion failure leaves the server
+  # untouched. If the swap then fails, the server stays on Paper with a Vanilla
+  # layout, which Paper converts back on its own at startup.
+  defp prepare_world_layout(%Server{directory: directory}, "vanilla") do
+    case WorldLayout.to_vanilla(directory) do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:world_layout_failed, reason}}
+    end
+  end
+
+  defp prepare_world_layout(_server, _type), do: :ok
 
   # No rollback (legacy parity): unlink the old jar, then copy the new one in.
   # rm/cp failures surface as the same typed tuple as a failed download — the

@@ -1,7 +1,22 @@
 defmodule Allay.Servers.Provisioner do
   @moduledoc """
-  Explicit server provisioning pipeline: validate → java gate → jar fetch →
-  filesystem setup → DB insert, with on-failure disk cleanup.
+  Explicit server provisioning pipeline: validate → resolve the source →
+  downgrade guard → java gate → jar fetch → filesystem setup → DB insert,
+  with on-failure disk cleanup.
+
+  A server starts from one of three sources:
+
+    * `:blank` — an empty directory; Minecraft generates the world on first
+      start, using any initial properties (seed, world type…).
+    * `{:backup, backup_id}` — a completed backup of any server, extracted
+      whole (archives hold a single top folder, the source server's id).
+    * `{:import, import_id, selection}` — an uploaded archive staged by the
+      import session, extracted through the same selection rules as an import
+      into an existing server.
+
+  Whatever the source, `server.properties` ends with the initial properties,
+  the new port and Allay's RCON credentials, and a Vanilla server gets the
+  world in the Vanilla layout (`Allay.Servers.WorldLayout`).
 
   Deliberate deltas from the legacy backend: the Java gate runs before any
   filesystem work, RCON is provisioned at create time (the legacy backend
@@ -10,42 +25,118 @@ defmodule Allay.Servers.Provisioner do
   """
 
   alias Allay.Accounts.Scope
+  alias Allay.Backups
   alias Allay.Backups.BackupConfig
   alias Allay.Minecraft.JarCache
   alias Allay.Minecraft.Properties
   alias Allay.Minecraft.Versions
   alias Allay.Repo
+  alias Allay.Servers
+  alias Allay.Servers.Import.Analyzer
+  alias Allay.Servers.Import.Extractor
+  alias Allay.Servers.Import.Session
+  alias Allay.Servers.InitialProperties
   alias Allay.Servers.JavaGate
   alias Allay.Servers.Server
+  alias Allay.Servers.WorldLayout
 
   @rcon_port_offset 10_000
+  @default_level_name "world"
 
   @doc """
   Provisions a new server from `attrs`.
 
-  Returns `{:ok, server}` on success, `{:error, :port_in_use}` for a duplicate
-  port (unique-constraint race), `{:error, changeset}` for other validation or
-  DB-constraint failures, or a tagged tuple (`:java_lookup_failed`,
-  `:java_runtime_unavailable`, `:provision_failed`) for pipeline failures.
+  Besides the `Server` fields, `attrs` may carry `:source` (`:blank` by
+  default, see the moduledoc) and `:properties` (initial `server.properties`
+  values, see `Allay.Servers.InitialProperties`).
 
-  `opts` accepts `:data_dir` to override the configured data directory (tests).
+  Returns `{:ok, server}` on success, `{:error, :port_in_use}` for a duplicate
+  port (unique-constraint race), `{:error, changeset}` for validation or
+  DB-constraint failures, `{:error, :downgrade_not_confirmed}` when the server
+  would run an older version than the backup's world, the source errors (`:backup_not_found`,
+  `:backup_file_not_found`, `:import_not_found`, `:empty_selection`), or a
+  tagged tuple (`:java_lookup_failed`, `:java_runtime_unavailable`,
+  `:provision_failed`) for pipeline failures.
+
+  `opts` accepts `:confirm_downgrade` (required to create a server on an
+  older version than the backup's) and `:data_dir` to override the
+  configured data directory (tests).
   """
-  def provision(%Scope{}, attrs, opts \\ []) do
+  def provision(%Scope{} = scope, attrs, opts \\ []) do
+    {source, attrs} = Map.pop(attrs, :source, :blank)
+    {property_attrs, attrs} = Map.pop(attrs, :properties, %{})
     changeset = Server.create_changeset(%Server{}, attrs)
 
     with {:ok, _} <- validate(changeset),
+         {:ok, properties} <- InitialProperties.validate(property_attrs),
          type = Map.fetch!(changeset.changes, :type),
          version = Map.fetch!(changeset.changes, :version),
-         port = Map.fetch!(changeset.changes, :port),
+         {:ok, seed} <- resolve_source(scope, source, opts),
+         :ok <- ensure_downgrade_confirmed(seed, version, opts),
          {:ok, major} <- JavaGate.assert_available(type, version),
          data_dir = data_dir(opts),
          {:ok, jar_path} <- fetch_jar(type, version, data_dir) do
-      build(changeset, port, major, jar_path, data_dir)
+      changeset
+      |> build(%{
+        type: type,
+        port: Map.fetch!(changeset.changes, :port),
+        major: major,
+        jar_path: jar_path,
+        data_dir: data_dir,
+        seed: seed,
+        properties: properties
+      })
+      |> discard_import_session(seed, opts)
     end
   end
 
   defp validate(%Ecto.Changeset{valid?: true} = changeset), do: {:ok, changeset}
   defp validate(%Ecto.Changeset{} = changeset), do: {:error, changeset}
+
+  defp resolve_source(_scope, :blank, _opts), do: {:ok, %{kind: :blank, source_version: nil}}
+
+  defp resolve_source(scope, {:backup, backup_id}, opts) do
+    with {:ok, backup, archive_path} <- Backups.fetch_completed_backup(scope, backup_id, opts) do
+      {:ok, %{kind: :backup, archive_path: archive_path, source_version: backup.server_version}}
+    end
+  end
+
+  # Uploaded archives carry no trustworthy version, so the downgrade guard
+  # cannot run; the client asks the user which version the world is from.
+  defp resolve_source(_scope, {:import, import_id, selection}, opts) do
+    with {:ok, archive_path} <- Session.archive_path(import_id, opts),
+         {:ok, analysis} <- Analyzer.analyze(archive_path),
+         {:ok, selected} <- select_import_paths(analysis, selection) do
+      {:ok,
+       %{
+         kind: :import,
+         import_id: import_id,
+         archive_path: archive_path,
+         analysis: analysis,
+         selected: selected,
+         source_version: nil
+       }}
+    end
+  end
+
+  defp select_import_paths(analysis, selection) do
+    case Extractor.select_paths(analysis.categories, selection, analysis.entries) do
+      [] -> {:error, :empty_selection}
+      paths -> {:ok, paths}
+    end
+  end
+
+  # Opening a world in an older version can corrupt it, so creating a server
+  # below the backup's version needs an explicit `confirm_downgrade: true`,
+  # as migration does.
+  defp ensure_downgrade_confirmed(%{source_version: nil}, _version, _opts), do: :ok
+
+  defp ensure_downgrade_confirmed(%{source_version: source_version}, version, opts) do
+    if Servers.downgrade?(source_version, version) and
+         not Keyword.get(opts, :confirm_downgrade, false),
+       do: {:error, :downgrade_not_confirmed},
+       else: :ok
+  end
 
   defp fetch_jar(type, version, data_dir) do
     with {:ok, spec} <- Versions.download_spec(String.to_existing_atom(type), version),
@@ -56,15 +147,23 @@ defmodule Allay.Servers.Provisioner do
     end
   end
 
-  defp build(changeset, port, major, jar_path, data_dir) do
+  defp build(changeset, plan) do
     id = Ecto.UUID.generate()
-    directory = Path.join([data_dir, "servers", id])
-    rcon_port = port + @rcon_port_offset
-    rcon_password = :crypto.strong_rand_bytes(18) |> Base.url_encode64()
+    directory = Path.join([plan.data_dir, "servers", id])
+    rcon = %{port: plan.port + @rcon_port_offset, password: rcon_password()}
 
     try do
-      write_filesystem!(directory, jar_path, port, rcon_port, rcon_password)
-      insert(changeset, id, major, directory, rcon_port, rcon_password)
+      File.mkdir_p!(directory)
+
+      with :ok <- seed_contents(directory, plan.seed),
+           :ok <- write_filesystem(directory, plan, rcon),
+           :ok <- fit_world_layout(directory, plan.type) do
+        insert(changeset, id, plan.major, directory, rcon)
+      else
+        {:error, reason} ->
+          File.rm_rf(directory)
+          {:error, {:provision_failed, failure_message(reason)}}
+      end
     rescue
       e ->
         File.rm_rf(directory)
@@ -72,30 +171,87 @@ defmodule Allay.Servers.Provisioner do
     end
   end
 
-  defp write_filesystem!(directory, jar_path, port, rcon_port, rcon_password) do
-    File.mkdir_p!(directory)
-    File.cp!(jar_path, Path.join(directory, "server.jar"))
-    File.write!(Path.join(directory, "eula.txt"), "eula=true\n")
+  defp rcon_password, do: :crypto.strong_rand_bytes(18) |> Base.url_encode64()
 
-    properties =
-      Properties.serialize(%{
-        "server-port" => to_string(port),
-        "enable-rcon" => "true",
-        "rcon.port" => to_string(rcon_port),
-        "rcon.password" => rcon_password
-      })
+  defp seed_contents(_directory, %{kind: :blank}), do: :ok
 
-    File.write!(Path.join(directory, "server.properties"), properties)
+  # The whole server is restored, plugins and mods included, so the archive is
+  # extracted as-is (dropping its top folder) with the same tar the restore
+  # uses, instead of through the import's category rules.
+  defp seed_contents(directory, %{kind: :backup, archive_path: archive_path}) do
+    args = ["-xzf", archive_path, "--strip-components=1", "-C", directory]
+
+    case System.cmd("tar", args, stderr_to_stdout: true) do
+      {_output, 0} -> :ok
+      {output, _code} -> {:error, {:backup_extract_failed, output}}
+    end
   end
 
-  defp insert(changeset, id, major, directory, rcon_port, rcon_password) do
+  defp seed_contents(directory, %{kind: :import} = seed) do
+    %{archive_path: archive_path, analysis: analysis, selected: selected} = seed
+
+    level_name =
+      Extractor.target_level_name(archive_path, analysis.root, selected, @default_level_name)
+
+    case Extractor.extract_selection(
+           archive_path,
+           analysis.entries,
+           selected,
+           directory,
+           analysis.root,
+           level_name
+         ) do
+      {:ok, _imported_paths} -> :ok
+      {:error, reason} -> {:error, {:import_extract_failed, reason}}
+    end
+  end
+
+  # Builds on the extracted server.properties when there is one, so a restored
+  # server keeps its settings; the initial properties, the port and the RCON
+  # credentials always win.
+  defp write_filesystem(directory, plan, rcon) do
+    File.cp!(plan.jar_path, Path.join(directory, "server.jar"))
+    File.write!(Path.join(directory, "eula.txt"), "eula=true\n")
+
+    properties_path = Path.join(directory, "server.properties")
+    existing = if File.exists?(properties_path), do: File.read!(properties_path), else: ""
+
+    properties =
+      plan.properties
+      |> Enum.sort()
+      |> Enum.reduce(existing, fn {key, value}, raw -> Properties.put_key(raw, key, value) end)
+      |> Properties.put_key("server-port", to_string(plan.port))
+      |> Properties.put_rcon(rcon.port, rcon.password)
+
+    File.write!(properties_path, properties)
+  end
+
+  defp fit_world_layout(directory, "vanilla"), do: WorldLayout.to_vanilla(directory)
+  defp fit_world_layout(_directory, _type), do: :ok
+
+  defp failure_message({:backup_extract_failed, output}),
+    do: "Failed to extract the backup: #{String.trim(output)}"
+
+  defp failure_message({:import_extract_failed, reason}),
+    do: "Failed to extract the archive: #{inspect(reason)}"
+
+  defp failure_message(reason), do: inspect(reason)
+
+  defp discard_import_session({:ok, _server} = created, %{kind: :import, import_id: id}, opts) do
+    Session.delete(id, opts)
+    created
+  end
+
+  defp discard_import_session(result, _seed, _opts), do: result
+
+  defp insert(changeset, id, major, directory, rcon) do
     server_changeset =
       changeset
       |> Ecto.Changeset.put_change(:id, id)
       |> Ecto.Changeset.put_change(:java_version, to_string(major))
       |> Ecto.Changeset.put_change(:directory, directory)
-      |> Ecto.Changeset.put_change(:rcon_port, rcon_port)
-      |> Ecto.Changeset.put_change(:rcon_password, rcon_password)
+      |> Ecto.Changeset.put_change(:rcon_port, rcon.port)
+      |> Ecto.Changeset.put_change(:rcon_password, rcon.password)
 
     transaction = fn ->
       with {:ok, server} <- insert_server(server_changeset),
