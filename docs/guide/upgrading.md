@@ -1,6 +1,6 @@
 # Upgrading Allay
 
-Allay is published as `ghcr.io/pivattogui/allay:<version>`, where the version is `MAJOR.MINOR.PATCH`. `latest` always points to the newest release. Each release is tagged `v<version>` on GitHub, and this guide is versioned with it.
+Allay is published as `ghcr.io/pivattogui/allay:<version>`, where the version is `MAJOR.MINOR.PATCH`. `latest` always points to the newest release. Each release is tagged `v<version>` and listed on the repository's [Releases](https://github.com/pivattogui/allay/releases) page with its changes, and this guide is versioned with it.
 
 To see which version is running:
 
@@ -10,7 +10,7 @@ docker compose exec allay bin/allay version
 
 ## Before you upgrade
 
-1. Read the commits between your version and the new one (`https://github.com/pivattogui/allay/compare/v<old>...v<new>`). Until 1.0.0, any release may change stored configuration.
+1. Read the release notes of every version between yours and the new one on the [Releases](https://github.com/pivattogui/allay/releases) page. Until 1.0.0, any release may change stored configuration.
 2. Dump the database. A new version may migrate it, and older versions cannot read a migrated database:
 
    ```bash
