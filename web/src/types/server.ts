@@ -34,7 +34,7 @@ export interface Backup {
   id: string
   filename: string
   sizeBytes: number
-  type: 'manual' | 'scheduled' | 'pre-import'
+  type: 'manual' | 'scheduled' | 'pre-import' | 'pre-migration'
   status: 'pending' | 'completed' | 'failed'
   // Null for backups taken before Allay recorded the software that wrote them.
   serverType: string | null
