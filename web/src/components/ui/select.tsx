@@ -28,7 +28,10 @@ export function SelectTrigger({ className, children, isMono = false, ...props }:
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <Icon glyph={ChevronDown} className="text-muted" />
+        <Icon
+          glyph={ChevronDown}
+          className="text-muted transition-transform duration-150 ease-out [[data-state=open]>&]:rotate-180"
+        />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
@@ -48,6 +51,7 @@ export function SelectContent({
         className={cn(
           menuSurface,
           'max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)]',
+          'origin-[var(--radix-select-content-transform-origin)]',
           className,
         )}
         {...props}

@@ -83,9 +83,23 @@ export default {
       transitionDuration: {
         fast: '120ms',
       },
+      transitionTimingFunction: {
+        // Stand-in for a zero-bounce spring: things with weight (thumbs, sheets) settle on it.
+        settle: 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+      // Exits are shorter and smaller than their enters. Sizes set the duration:
+      // tooltips 150ms, menus 250ms, dialogs and sheets 350-400ms.
       animation: {
-        'overlay-in': 'overlay-in 150ms ease-out',
-        'content-in': 'content-in 150ms ease-out',
+        'overlay-in': 'fade-in 250ms ease-out',
+        'overlay-out': 'fade-out 150ms ease-out forwards',
+        'tooltip-in': 'popover-in 150ms ease-out',
+        'tooltip-out': 'popover-out 100ms ease-out forwards',
+        'popover-in': 'popover-in 250ms ease-out',
+        'popover-out': 'popover-out 150ms ease-out forwards',
+        'dialog-in': 'dialog-in 350ms cubic-bezier(0.2, 0, 0, 1)',
+        'dialog-out': 'dialog-out 150ms ease-out forwards',
+        'sheet-in': 'sheet-in 400ms cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-out': 'sheet-out 200ms ease-out forwards',
         skeleton: 'skeleton-pulse 1.6s ease-in-out infinite',
         spin: 'spin 1s linear infinite',
       },

@@ -18,7 +18,7 @@ export function AppShell() {
       <aside
         aria-label="Sidebar"
         className={cn(
-          'hidden shrink-0 transition-[width] duration-150 md:block',
+          'hidden shrink-0 transition-[width] duration-200 ease-settle md:block',
           isCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar',
         )}
       >
@@ -39,10 +39,10 @@ export function AppShell() {
           </Link>
         </header>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-40 overscroll-contain bg-black/70 animate-overlay-in md:hidden" />
+          <DialogPrimitive.Overlay className="fixed inset-0 z-40 overscroll-contain bg-black/70 data-[state=closed]:animate-overlay-out data-[state=open]:animate-overlay-in md:hidden" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
-            className="fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] overscroll-contain border-r border-border bg-bg animate-overlay-in md:hidden"
+            className="fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] overscroll-contain border-r border-border bg-bg data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in md:hidden"
           >
             <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
             <Sidebar onNavigate={() => setIsSheetOpen(false)} />

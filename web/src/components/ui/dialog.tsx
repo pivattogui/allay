@@ -22,11 +22,13 @@ const widths = {
 export function DialogContent({ className, children, width = 'sm', ...props }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 overscroll-contain bg-black/70 animate-overlay-in" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 overscroll-contain bg-black/70 data-[state=closed]:animate-overlay-out data-[state=open]:animate-overlay-in" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col',
-          'overflow-y-auto overscroll-contain rounded-panel border border-border-strong/60 bg-panel text-text animate-content-in',
+          // Centered with auto margins, not a translate, so the enter scale grows from the true center.
+          'fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col',
+          'overflow-y-auto overscroll-contain rounded-panel border border-border-strong/60 bg-panel text-text',
+          'data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog-in',
           widths[width],
           className,
         )}

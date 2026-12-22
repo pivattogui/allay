@@ -117,16 +117,61 @@
   }
 }
 
-@keyframes overlay-in {
+/*
+ * Enter and exit keyframes write the individual `scale` and `translate`
+ * properties, so they compose with any Tailwind `transform` on the element
+ * instead of replacing it. Popovers scale from the Radix transform-origin
+ * variable that each component sets.
+ */
+@keyframes fade-in {
   from {
     opacity: 0;
   }
 }
 
-@keyframes content-in {
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes popover-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    scale: 0.97;
+  }
+}
+
+@keyframes popover-out {
+  to {
+    opacity: 0;
+    scale: 0.99;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.99;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    translate: -100% 0;
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    translate: -100% 0;
   }
 }
 

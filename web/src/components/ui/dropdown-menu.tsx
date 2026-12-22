@@ -6,7 +6,7 @@ import { Icon } from './icon'
 
 export const menuSurface = [
   'z-50 overflow-y-auto overscroll-contain rounded-card border border-border bg-panel text-text',
-  'animate-content-in',
+  'data-[state=closed]:animate-popover-out data-[state=open]:animate-popover-in',
 ]
 
 export const DropdownMenu = DropdownMenuPrimitive.Root
@@ -22,7 +22,11 @@ export function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
-        className={cn(menuSurface, 'min-w-52 p-1', className)}
+        className={cn(
+          menuSurface,
+          'min-w-52 origin-[var(--radix-dropdown-menu-content-transform-origin)] p-1',
+          className,
+        )}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
