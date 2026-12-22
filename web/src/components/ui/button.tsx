@@ -8,7 +8,9 @@ import { Icon } from './icon'
 const buttonVariants = cva(
   [
     'relative inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-control border',
-    'text-14 font-medium leading-none transition-colors duration-fast',
+    'text-14 font-medium leading-none transition-[color,background-color,border-color,scale] duration-150 ease-out',
+    // `:not(:disabled)` rather than `enabled:`, which never matches the anchor an `asChild` button renders.
+    '[&:not(:disabled):active]:[scale:0.96]',
     'disabled:cursor-not-allowed aria-busy:cursor-progress',
   ],
   {

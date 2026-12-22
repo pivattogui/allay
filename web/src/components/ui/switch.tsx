@@ -16,7 +16,7 @@ export function Switch({ className, ...props }: ComponentProps<typeof SwitchPrim
     >
       <SwitchPrimitive.Thumb
         className={cn(
-          'block size-3.5 translate-x-0.5 rounded-full bg-border-strong transition-transform duration-fast',
+          'block size-3.5 translate-x-0.5 rounded-full bg-border-strong transition-[transform,background-color] duration-200 ease-settle',
           'data-[state=checked]:translate-x-[1.0625rem] data-[state=checked]:bg-black',
           'group-disabled:bg-border',
         )}
