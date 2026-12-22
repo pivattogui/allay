@@ -37,6 +37,23 @@ defmodule Allay.Runtime.MetricsSamplerTest do
     assert_receive %Event{type: :metrics}, 1_000
   end
 
+  test "current_metrics returns the latest sample with the live player count", %{server_id: id} do
+    pid = start_sampler!(id, interval_ms: 60_000)
+    assert_receive %Event{type: :metrics}, 1_000
+
+    Event.broadcast(id, :log, log_line("Steve joined the game"))
+    assert_receive %Event{type: :metrics, data: %{player_count: 1}}, 1_000
+
+    assert %{ram_used_mb: 1024, cpu_percent: 42.4, player_count: 1, player_max: 20} =
+             MetricsSampler.current_metrics(pid)
+  end
+
+  test "current_metrics is nil until ps answers", %{server_id: id} do
+    pid = start_sampler!(id, ps_fun: fn _ -> {:error, :dead} end)
+
+    assert MetricsSampler.current_metrics(pid) == nil
+  end
+
   test "join/leave log events adjust the count and broadcast immediately", %{server_id: id} do
     start_sampler!(id, interval_ms: 60_000)
     assert_receive %Event{type: :metrics, data: %{player_count: 0}}, 1_000
