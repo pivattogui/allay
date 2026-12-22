@@ -234,10 +234,10 @@ defmodule Allay.Servers.MigrateTest do
       assert updated.version == "1.21.11"
       assert updated.java_version == "21"
 
-      # A manual backup row exists and matches the returned id.
+      # A pre-migration backup row exists and matches the returned id.
       backup = Repo.get!(Backup, backup_id)
       assert backup.server_id == server.id
-      assert backup.type == "manual"
+      assert backup.type == "pre-migration"
     end
   end
 
@@ -321,7 +321,7 @@ defmodule Allay.Servers.MigrateTest do
       assert File.read!(Path.join(server.directory, "server.jar")) == "OLD JAR"
 
       # The pre-migration backup row survives (it is the recovery path).
-      assert [%Backup{type: "manual", status: "completed"}] =
+      assert [%Backup{type: "pre-migration", status: "completed"}] =
                Backups.list_backups(scope, server.id)
 
       # Row unchanged.

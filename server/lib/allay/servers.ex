@@ -657,7 +657,7 @@ defmodule Allay.Servers do
 
   defp create_migration_backup(scope, server_id, opts) do
     backup_opts = Keyword.take(opts, [:data_dir, :runtime, :tar_cmd, :save_timeout_ms])
-    Backups.create_backup(scope, server_id, "manual", backup_opts)
+    Backups.create_backup(scope, server_id, "pre-migration", backup_opts)
   end
 
   defp fetch_migration_jar(type, version, opts) do
