@@ -234,6 +234,10 @@ defmodule AllayWeb.FallbackController do
     )
   end
 
+  def call(conn, {:error, :invalid_server_source}) do
+    error(conn, :bad_request, "Invalid server source", "INVALID_SOURCE")
+  end
+
   def call(conn, {:error, {:world_layout_failed, _reason}}) do
     error(
       conn,

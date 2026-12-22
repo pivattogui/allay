@@ -75,6 +75,7 @@ defmodule AllayWeb.Router do
   scope "/api/backups", AllayWeb do
     pipe_through [:api, :authenticated]
 
+    get "/", BackupController, :completed
     get "/:serverId", BackupController, :index
     post "/:serverId", BackupController, :create
     patch "/:serverId/config", BackupController, :update_config
@@ -85,6 +86,12 @@ defmodule AllayWeb.Router do
     post "/:serverId/:backupId/restore", BackupController, :restore
     post "/:serverId/:backupId/download", BackupController, :download
     delete "/:serverId/:backupId", BackupController, :delete
+  end
+
+  scope "/api/imports", AllayWeb do
+    pipe_through [:api, :authenticated]
+
+    post "/analyze", ImportController, :analyze_for_new_server
   end
 
   scope "/api/downloads", AllayWeb do

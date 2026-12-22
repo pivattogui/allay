@@ -26,6 +26,7 @@ defmodule Allay.Servers.Import.Extractor do
 
   alias Allay.Servers.Files.PathSandbox
   alias Allay.Servers.Import.Analyzer
+  alias Allay.Servers.WorldLayout
 
   @preset_categories %{
     "world-only" => [:world],
@@ -219,6 +220,21 @@ defmodule Allay.Servers.Import.Extractor do
     case String.split(path, "/", parts: 2) do
       [top | rest] when is_map_key(renames, top) -> Enum.join([renames[top] | rest], "/")
       _ -> path
+    end
+  end
+
+  @doc """
+  The world folder the server loads once `selected_paths` are in place: the
+  `level-name` of the archive's `server.properties` when it is selected,
+  otherwise `current_level_name`.
+  """
+  @spec target_level_name(String.t(), String.t() | nil, [String.t()], String.t()) :: String.t()
+  def target_level_name(archive_path, root, selected_paths, current_level_name) do
+    with true <- "server.properties" in selected_paths,
+         {:ok, raw} <- read_member(archive_path, "server.properties", root) do
+      WorldLayout.level_name_from_properties(raw)
+    else
+      _not_imported -> current_level_name
     end
   end
 

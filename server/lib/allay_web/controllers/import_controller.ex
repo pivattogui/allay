@@ -10,9 +10,19 @@ defmodule AllayWeb.ImportController do
   def analyze(conn, %{"server_id" => server_id}) do
     scope = conn.assigns.current_scope
 
+    stage_and_analyze(conn, &imports(Servers.begin_import(scope, server_id, &1)))
+  end
+
+  def analyze_for_new_server(conn, _params) do
+    scope = conn.assigns.current_scope
+
+    stage_and_analyze(conn, &Servers.begin_import_for_new_server(scope, &1))
+  end
+
+  defp stage_and_analyze(conn, begin_upload) do
     with {:ok, filename} <- fetch_filename(conn),
          :ok <- validate_extension(filename),
-         {:ok, import_id, dest} <- imports(Servers.begin_import(scope, server_id, filename)),
+         {:ok, import_id, dest} <- begin_upload.(filename),
          {:ok, conn, _size} <- upload_archive(conn, dest, import_id),
          {:ok, analysis} <- Servers.analyze_import(import_id) do
       json(conn, %{

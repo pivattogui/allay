@@ -121,7 +121,9 @@ defmodule Allay.Backups do
         filename: filename,
         size_bytes: 0,
         type: type,
-        status: "pending"
+        status: "pending",
+        server_type: server.type,
+        server_version: server.version
       })
 
     case run_tar(server, archive_path, opts) do
@@ -275,6 +277,48 @@ defmodule Allay.Backups do
          path = archive_path(backup, opts),
          :ok <- ensure_file_exists(path) do
       {:ok, path, backup.filename}
+    end
+  end
+
+  @doc """
+  Lists completed backups of every server, newest first, with the server
+  preloaded: the archives a new server can be created from.
+  """
+  def list_completed_backups(%Scope{}) do
+    Repo.all(
+      from b in Backup,
+        where: b.status == "completed",
+        order_by: [desc: b.inserted_at],
+        preload: [:server]
+    )
+  end
+
+  @doc """
+  Resolves a completed backup of any server for seeding a new server.
+  Returns `{:ok, backup, path}`, `{:error, :backup_not_found}`, or
+  `{:error, :backup_file_not_found}`.
+
+  No operation lock is taken on the source server: extraction only reads the
+  archive, and holding the lock for minutes would block that server's own
+  start and stop. If retention deletes the file mid-read, the open handle
+  keeps it readable; if it is gone before, the caller fails cleanly.
+  """
+  def fetch_completed_backup(%Scope{}, backup_id, opts \\ []) do
+    with {:ok, uuid} <- cast_backup_id(backup_id),
+         %Backup{status: "completed"} = backup <- Repo.get(Backup, uuid),
+         path = archive_path(backup, opts),
+         :ok <- ensure_file_exists(path) do
+      {:ok, backup, path}
+    else
+      {:error, :backup_file_not_found} -> {:error, :backup_file_not_found}
+      _missing_or_incomplete -> {:error, :backup_not_found}
+    end
+  end
+
+  defp cast_backup_id(backup_id) do
+    case Ecto.UUID.cast(backup_id) do
+      {:ok, uuid} -> {:ok, uuid}
+      :error -> {:error, :backup_not_found}
     end
   end
 

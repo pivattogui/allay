@@ -53,6 +53,13 @@ defmodule Allay.Servers.Import do
   end
 
   @doc false
+  def begin_for_new_server(%Scope{}, filename, opts \\ []) do
+    with :ok <- Session.sweep(opts) do
+      Session.start_upload(filename, opts)
+    end
+  end
+
+  @doc false
   def analyze(import_id, opts \\ []) do
     with {:ok, archive_path} <- Session.archive_path(import_id, opts) do
       Analyzer.analyze(archive_path)
@@ -157,16 +164,13 @@ defmodule Allay.Servers.Import do
     end
   end
 
-  # The world must land in the folder the server loads after the import: the
-  # imported server.properties decides it when it is part of the selection,
-  # otherwise the server's current one does.
   defp target_level_name(%{server: server, analysis: analysis, selected: selected} = ctx) do
-    with true <- "server.properties" in selected,
-         {:ok, raw} <- Extractor.read_member(ctx.archive_path, "server.properties", analysis.root) do
-      WorldLayout.level_name_from_properties(raw)
-    else
-      _not_imported -> WorldLayout.level_name(server.directory)
-    end
+    Extractor.target_level_name(
+      ctx.archive_path,
+      analysis.root,
+      selected,
+      WorldLayout.level_name(server.directory)
+    )
   end
 
   # An archive taken from a Paper server keeps its dimensions where Vanilla

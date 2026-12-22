@@ -102,6 +102,23 @@ defmodule AllayWeb.ImportControllerTest do
     end
   end
 
+  describe "POST /api/imports/analyze" do
+    test "stages an archive for a server that does not exist yet", %{conn: conn} do
+      bytes = zip_bytes(%{"world/level.dat" => "lvl", "server.properties" => "motd=x\n"}, "w.zip")
+
+      resp =
+        conn
+        |> put_req_header("content-type", "application/octet-stream")
+        |> put_req_header("x-filename", "w.zip")
+        |> post(~p"/api/imports/analyze", bytes)
+
+      body = json_response(resp, 200)
+      assert is_binary(body["importId"])
+      assert body["detectedType"] == "full-backup"
+      assert body["categories"]["world"] == ["world/"]
+    end
+  end
+
   describe "POST /api/backups/:server_id/import/:import_id/execute" do
     test "404 IMPORT_NOT_FOUND for an unknown import id", %{conn: conn, data_dir: data_dir} do
       server = seeded_server(data_dir)

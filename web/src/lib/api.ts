@@ -1,4 +1,4 @@
-import type { Backup, Server } from '../types/server'
+import type { Backup, Server, SourceBackup } from '../types/server'
 import { currentAuthToken, backendFetch as fetch } from './backend'
 
 export function getAuthHeaders(): HeadersInit {
@@ -133,6 +133,27 @@ export async function deleteServer(id: string): Promise<void> {
   if (!res.ok) throw new Error('Failed to delete server')
 }
 
+export type ServerSource =
+  | { kind: 'blank' }
+  | { kind: 'backup'; backupId: string }
+  | { kind: 'import'; importId: string; selection: ImportSelection }
+
+/** server.properties values set before the first start; omitted keys keep Minecraft's defaults. */
+export interface InitialProperties {
+  levelSeed?: string
+  levelType?: 'normal' | 'flat' | 'large_biomes' | 'amplified'
+  generateStructures?: boolean
+  hardcore?: boolean
+  gamemode?: 'survival' | 'creative' | 'adventure' | 'spectator'
+  difficulty?: 'peaceful' | 'easy' | 'normal' | 'hard'
+  motd?: string
+  maxPlayers?: number
+  onlineMode?: boolean
+  whiteList?: boolean
+  viewDistance?: number
+  simulationDistance?: number
+}
+
 export interface CreateServerData {
   name: string
   type: string
@@ -141,6 +162,9 @@ export interface CreateServerData {
   ramMinMb: number
   ramMaxMb: number
   eulaAccepted: boolean
+  source?: ServerSource
+  properties?: InitialProperties
+  confirmDowngrade?: boolean
 }
 
 export async function createServer(data: CreateServerData): Promise<Server> {
@@ -215,6 +239,15 @@ export interface BackupConfig {
 export interface BackupsResponse {
   backups: Backup[]
   config: BackupConfig
+}
+
+export async function fetchCompletedBackups(): Promise<SourceBackup[]> {
+  const res = await fetch('/api/backups', {
+    headers: getAuthHeaders(),
+  })
+  if (!res.ok) throw new Error('Failed to fetch backups')
+  const data = await res.json()
+  return data.backups
 }
 
 export async function fetchBackups(serverId: string): Promise<BackupsResponse> {
@@ -305,6 +338,20 @@ export function analyzeImport(
   file: File,
   onProgress?: (percent: number) => void,
 ): Promise<ImportAnalysis> {
+  return uploadArchiveForAnalysis(`/api/backups/${serverId}/import/analyze`, file, onProgress)
+}
+
+/** Stages an archive that a new server will be created from. */
+export function analyzeImportForNewServer(file: File, onProgress?: (percent: number) => void): Promise<ImportAnalysis> {
+  return uploadArchiveForAnalysis('/api/imports/analyze', file, onProgress)
+}
+
+// XHR rather than fetch: only XHR reports upload progress.
+function uploadArchiveForAnalysis(
+  url: string,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<ImportAnalysis> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
 
@@ -330,7 +377,7 @@ export function analyzeImport(
     xhr.addEventListener('error', () => reject(new Error('Upload failed')))
     xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
 
-    xhr.open('POST', `/api/backups/${serverId}/import/analyze`)
+    xhr.open('POST', url)
     const token = currentAuthToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')

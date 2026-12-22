@@ -61,8 +61,10 @@ defmodule Allay.Servers do
   @doc """
   Provisions a new server. Delegates to `Allay.Servers.Provisioner` once
   `attrs` carries `eula_accepted: true`; otherwise `{:error, :eula_not_accepted}`.
+  `attrs` may also carry the provisioning `:source` and initial `:properties`.
 
-  `opts` accepts `:data_dir` to override the configured data directory (tests).
+  `opts` accepts `:confirm_downgrade` and `:data_dir` (tests), forwarded to the
+  provisioner.
   """
   def create_server(%Scope{} = scope, attrs, opts \\ []) do
     # Provisioning writes eula=true on the user's behalf, which is only
@@ -121,6 +123,11 @@ defmodule Allay.Servers do
   @doc "Starts a staged archive import for a stopped server."
   def begin_import(%Scope{} = scope, server_id, filename, opts \\ []) do
     Import.begin(scope, server_id, filename, opts)
+  end
+
+  @doc "Starts a staged archive upload that a new server will be created from."
+  def begin_import_for_new_server(%Scope{} = scope, filename, opts \\ []) do
+    Import.begin_for_new_server(scope, filename, opts)
   end
 
   @doc "Analyzes a staged server archive."
