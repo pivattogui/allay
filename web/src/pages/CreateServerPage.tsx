@@ -1,6 +1,8 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import { AdvancedSettings } from '@/components/create-server/AdvancedSettings'
 import { type ArchivePreset, ArchiveSourcePicker } from '@/components/create-server/ArchiveSourcePicker'
 import { BackupSourcePicker } from '@/components/create-server/BackupSourcePicker'
 import { GameplayFields } from '@/components/create-server/GameplayFields'
@@ -20,7 +22,7 @@ import { useCreateServer } from '@/hooks/useServerActions'
 import { useServers } from '@/hooks/useServers'
 import { maxServerRamMb, SERVER_RAM_LIMIT_MB } from '@/hooks/useSystemInfo'
 import { fetchSystemInfo, fetchSystemServerTypes, type ImportAnalysis, type ServerSource, startServer } from '@/lib/api'
-import { formatServerType } from '@/lib/format'
+import { formatServerType, gigabytes } from '@/lib/format'
 import {
   DEFAULT_WORLD_GENERATION,
   defaultGameplay,
@@ -88,12 +90,16 @@ export function CreateServerPage() {
   const [ramLimit, setRamLimit] = useState(SERVER_RAM_LIMIT_MB)
   const [isEulaAccepted, setIsEulaAccepted] = useState(false)
   const [isDowngradeConfirmed, setIsDowngradeConfirmed] = useState(false)
-  const [shouldStartAfterCreate, setShouldStartAfterCreate] = useState(false)
+  const [shouldStartAfterCreate, setShouldStartAfterCreate] = useState(true)
 
   const [serverTypes, setServerTypes] = useState<ServerType[]>([])
   const [loadingTypes, setLoadingTypes] = useState(true)
   const [hasPortSuggestion, setHasPortSuggestion] = useState(false)
   const [isSystemInfoLoaded, setIsSystemInfoLoaded] = useState(false)
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const advancedPanelRef = useRef<HTMLDivElement>(null)
 
   const loading = createServerMutation.isPending
   const isUploading = archiveUpload.progress !== null
@@ -146,6 +152,20 @@ export function CreateServerPage() {
     if (next.whiteList !== effectiveGameplay.whiteList) setWhiteListChoice(next.whiteList)
     setGameplay(next)
   }
+
+  // A field failing native validation inside the collapsed panel cannot be focused,
+  // so the browser would block the submit without saying why. `invalid` does not
+  // bubble, hence the capture listener; flushSync shows the panel before the browser
+  // reports the field.
+  useEffect(() => {
+    const form = formRef.current
+    if (!form) return
+    const revealInvalidAdvancedField = (event: Event) => {
+      if (advancedPanelRef.current?.contains(event.target as Node)) flushSync(() => setIsAdvancedOpen(true))
+    }
+    form.addEventListener('invalid', revealInvalidAdvancedField, true)
+    return () => form.removeEventListener('invalid', revealInvalidAdvancedField, true)
+  }, [])
 
   useEffect(() => {
     const loadSystemInfo = async () => {
@@ -230,6 +250,7 @@ export function CreateServerPage() {
 
     const portNum = parseInt(port, 10)
     if (Number.isNaN(portNum) || portNum < portRange.min || portNum > portRange.max) {
+      setIsAdvancedOpen(true)
       toast.error(`Port must be between ${portRange.min} and ${portRange.max}`)
       return
     }
@@ -237,11 +258,13 @@ export function CreateServerPage() {
     const ramMinNum = parseInt(ramMin, 10)
     const ramMaxNum = parseInt(ramMax, 10)
     if (Number.isNaN(ramMinNum) || Number.isNaN(ramMaxNum) || ramMinNum < 512 || ramMaxNum < ramMinNum) {
+      setIsAdvancedOpen(true)
       toast.error('Invalid RAM configuration')
       return
     }
 
     if (ramMaxNum > ramLimit) {
+      setIsAdvancedOpen(true)
       toast.error(`Maximum RAM cannot exceed ${ramLimit} MB on this host`)
       return
     }
@@ -249,6 +272,7 @@ export function CreateServerPage() {
     const isBlankWorld = source.kind === 'blank'
     const settingsError = isBlankWorld ? gameplayError(effectiveGameplay) : null
     if (settingsError) {
+      setIsAdvancedOpen(true)
       toast.error(settingsError)
       return
     }
@@ -290,7 +314,11 @@ export function CreateServerPage() {
         }
         className="pb-7"
       />
-      <form onSubmit={handleSubmit} className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-7 pb-16', pageGutter)}>
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        className={cn('flex max-w-[calc(45rem+9rem)] flex-col gap-7 pb-16', pageGutter)}
+      >
         <FormSection title="Start from">
           <fieldset className="flex flex-col gap-2">
             <legend className="sr-only">Where the server starts from</legend>
@@ -332,7 +360,7 @@ export function CreateServerPage() {
           )}
         </FormSection>
 
-        <FormSection title="Identity">
+        <FormSection title="Server">
           <Field
             label="Name"
             htmlFor="name"
@@ -350,11 +378,8 @@ export function CreateServerPage() {
               disabled={loading}
             />
           </Field>
-        </FormSection>
-
-        <FormSection title="Software">
           <fieldset className="flex flex-col gap-2" aria-busy={loadingTypes}>
-            <legend className="sr-only">Server type</legend>
+            <legend className="mb-1.5 text-13 font-medium text-text-2">Software</legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
               {loadingTypes
                 ? ['first', 'second'].map((key) => <Skeleton key={key} className="h-[4.75rem] rounded-card" />)
@@ -413,86 +438,102 @@ export function CreateServerPage() {
           )}
         </FormSection>
 
-        <FormSection title="Resources">
-          <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <Field
-              label="Port"
-              htmlFor="port"
-              hint={`Allowed range: ${portRange.min}–${portRange.max}`}
-              hintId="port-hint"
-            >
-              <Input
-                id="port"
-                type="number"
-                inputMode="numeric"
-                value={port}
-                onChange={(e) => setPort(e.target.value)}
-                min={portRange.min}
-                max={portRange.max}
-                aria-describedby="port-hint"
-                required
-                disabled={loading}
-                isMono
-              />
-            </Field>
-            <Field label="Minimum memory" htmlFor="ram-min">
-              <Input
-                id="ram-min"
-                type="number"
-                inputMode="numeric"
-                value={ramMin}
-                onChange={(e) => setRamMin(e.target.value)}
-                min={512}
-                trailing="MB"
-                required
-                disabled={loading}
-                isMono
-              />
-            </Field>
-            <Field
-              label="Maximum memory"
-              htmlFor="ram-max"
-              hint={`Up to ${ramLimit} MB on this host`}
-              hintId="ram-max-hint"
-            >
-              <Input
-                id="ram-max"
-                type="number"
-                inputMode="numeric"
-                value={ramMax}
-                onChange={(e) => setRamMax(e.target.value)}
-                min={512}
-                max={ramLimit}
-                trailing="MB"
-                aria-describedby="ram-max-hint"
-                required
-                disabled={loading}
-                isMono
-              />
-            </Field>
-          </div>
-        </FormSection>
+        <AdvancedSettings
+          isOpen={isAdvancedOpen}
+          onOpenChange={setIsAdvancedOpen}
+          summary={advancedSummary({
+            port,
+            ramMin,
+            ramMax,
+            gameplay: sourceKind === 'blank' ? effectiveGameplay : null,
+          })}
+          panelRef={advancedPanelRef}
+        >
+          <FormSection title="Resources" headingLevel="h3">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <Field
+                label="Port"
+                htmlFor="port"
+                hint={`Allowed range: ${portRange.min}–${portRange.max}`}
+                hintId="port-hint"
+              >
+                <Input
+                  id="port"
+                  type="number"
+                  inputMode="numeric"
+                  value={port}
+                  onChange={(e) => setPort(e.target.value)}
+                  min={portRange.min}
+                  max={portRange.max}
+                  aria-describedby="port-hint"
+                  required
+                  disabled={loading}
+                  isMono
+                />
+              </Field>
+              <Field label="Minimum memory" htmlFor="ram-min">
+                <Input
+                  id="ram-min"
+                  type="number"
+                  inputMode="numeric"
+                  value={ramMin}
+                  onChange={(e) => setRamMin(e.target.value)}
+                  min={512}
+                  trailing="MB"
+                  required
+                  disabled={loading}
+                  isMono
+                />
+              </Field>
+              <Field
+                label="Maximum memory"
+                htmlFor="ram-max"
+                hint={`Up to ${ramLimit} MB on this host`}
+                hintId="ram-max-hint"
+              >
+                <Input
+                  id="ram-max"
+                  type="number"
+                  inputMode="numeric"
+                  value={ramMax}
+                  onChange={(e) => setRamMax(e.target.value)}
+                  min={512}
+                  max={ramLimit}
+                  trailing="MB"
+                  aria-describedby="ram-max-hint"
+                  required
+                  disabled={loading}
+                  isMono
+                />
+              </Field>
+            </div>
+          </FormSection>
 
-        {sourceKind === 'blank' && (
-          <>
-            <FormSection title="World" description="Used once, when the server generates the world on its first start.">
-              <WorldGenerationFields
-                settings={worldGeneration}
-                onChange={setWorldGeneration}
-                version={version}
-                disabled={loading}
-              />
-            </FormSection>
-            <FormSection title="Gameplay" description="You can change these later in Settings.">
-              <GameplayFields
-                settings={effectiveGameplay}
-                onChange={changeGameplay}
-                version={version}
-                disabled={loading}
-              />
-            </FormSection>
-          </>
-        )}
+          {sourceKind === 'blank' && (
+            <>
+              <FormSection
+                title="World"
+                description="Used once, when the server generates the world on its first start."
+                headingLevel="h3"
+              >
+                <WorldGenerationFields
+                  settings={worldGeneration}
+                  onChange={setWorldGeneration}
+                  version={version}
+                  disabled={loading}
+                />
+              </FormSection>
+              <FormSection title="Gameplay" description="You can change these later in Settings." headingLevel="h3">
+                <GameplayFields
+                  settings={effectiveGameplay}
+                  onChange={changeGameplay}
+                  version={version}
+                  disabled={loading}
+                />
+              </FormSection>
+            </>
+          )}
+        </AdvancedSettings>
 
         <div className="mt-5 flex flex-col gap-10 border-t border-border pt-[2.125rem]">
           <div className="flex flex-col gap-4">
@@ -575,11 +616,36 @@ function versionHint(sourceKind: SourceKind, sourceBackup: SourceBackup | null, 
   return type ? `Latest ${formatServerType(type)} build listed first.` : undefined
 }
 
-function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function advancedSummary({
+  port,
+  ramMin,
+  ramMax,
+  gameplay,
+}: {
+  port: string
+  ramMin: string
+  ramMax: string
+  gameplay: GameplaySettings | null
+}): string {
+  const parts = [`Port ${port}`, `${gigabytes(Number(ramMin))}–${gigabytes(Number(ramMax))} GB memory`]
+  if (gameplay) parts.push(`${capitalize(gameplay.gamemode)}, ${gameplay.difficulty}`)
+  return parts.join(' · ')
+}
+
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+interface FormSectionProps {
+  title: string
+  description?: string
+  headingLevel?: 'h2' | 'h3'
+  children: ReactNode
+}
+
+function FormSection({ title, description, headingLevel: Heading = 'h2', children }: FormSectionProps) {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1 border-b border-border pb-3">
-        <h2 className="text-18 font-medium text-text">{title}</h2>
+        <Heading className={cn('font-medium text-text', Heading === 'h2' ? 'text-18' : 'text-16')}>{title}</Heading>
         {description && <p className="text-13 text-muted">{description}</p>}
       </div>
       {children}
