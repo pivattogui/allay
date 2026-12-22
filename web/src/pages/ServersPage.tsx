@@ -1,92 +1,89 @@
-import { Plus, Server } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { ServerCard } from '@/components/servers/ServerCard'
-import { EmptyState } from '@/components/shared/EmptyState'
-import { LoadingState } from '@/components/shared/LoadingState'
+import { Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { Page, PageHeader, pageGutter } from '@/components/layout/Page'
+import { ServersTable, ServersTableSkeleton } from '@/components/servers/ServersTable'
+import { ErrorState } from '@/components/shared/ErrorState'
+import { Lattice } from '@/components/texture/Lattice'
 import { Button } from '@/components/ui/button'
-import { useDeleteServer, useStartServer, useStopServer } from '@/hooks/useServerActions'
+import { useHostUsage } from '@/hooks/useHostUsage'
 import { useServers } from '@/hooks/useServers'
-import { useUIStore } from '@/stores'
+import { gigabytes } from '@/lib/format'
+import { cn } from '@/lib/utils'
+
+const EMPTY_LATTICE_SEED = 23
 
 export function ServersPage() {
-  const navigate = useNavigate()
-  const { data: servers = [], isLoading } = useServers()
-  const pendingActions = useUIStore((s) => s.pendingActions)
-  const startServer = useStartServer()
-  const stopServer = useStopServer()
-  const deleteServer = useDeleteServer()
+  const { data: servers, isLoading, isError, refetch, isRefetching, dataUpdatedAt } = useServers()
 
-  const handleServerAction = (serverId: string, action: 'start' | 'stop' | 'delete') => {
-    switch (action) {
-      case 'start':
-        startServer.mutate(serverId)
-        break
-      case 'stop':
-        stopServer.mutate(serverId)
-        break
-      case 'delete':
-        deleteServer.mutate(serverId)
-        break
-    }
-  }
+  if (servers && servers.length === 0) return <EmptyServers />
 
-  const runningCount = servers.filter((s) => s.status.state === 'running').length
-
-  if (isLoading) {
-    return (
-      <div className="p-6">
-        <LoadingState type="page" count={3} />
-      </div>
-    )
-  }
+  const newServerButton = (
+    <Button asChild variant="primary" size="lg" icon={Plus}>
+      <Link to="/servers/new">New server</Link>
+    </Button>
+  )
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">Servers</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {servers.length} server{servers.length !== 1 ? 's' : ''}
-            {runningCount > 0 && (
-              <>
-                {' '}
-                · <span className="text-green-500">{runningCount} running</span>
-              </>
-            )}
-          </p>
-        </div>
-        <Button onClick={() => navigate('/servers/new')}>
-          <Plus className="h-4 w-4 mr-2" />
-          New Server
-        </Button>
+    <Page>
+      <PageHeader title="Servers" description={servers && <HostFacts />} actions={newServerButton} />
+      <div className={cn('pb-12', pageGutter)}>
+        {isLoading && <ServersTableSkeleton />}
+        {isError && !servers && (
+          <ErrorState
+            title="Couldn’t load servers"
+            description="Allay did not answer. Check that the server process is running, then try again."
+            onRetry={() => refetch()}
+            isRetrying={isRefetching}
+          />
+        )}
+        {servers && <ServersTable servers={servers} fetchedAt={dataUpdatedAt} />}
       </div>
+    </Page>
+  )
+}
 
-      {/* Servers Grid */}
-      {servers.length === 0 ? (
-        <EmptyState
-          icon={Server}
-          title="No servers yet"
-          description="Create your first Minecraft server to get started"
-          action={{
-            label: 'Create Server',
-            onClick: () => navigate('/servers/new'),
-          }}
-        />
-      ) : (
-        <div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {servers.map((server) => (
-              <ServerCard
-                key={server.id}
-                server={server}
-                pendingAction={pendingActions[server.id]}
-                onAction={handleServerAction}
-              />
-            ))}
-          </div>
-        </div>
+function HostFacts() {
+  const usage = useHostUsage()
+
+  return (
+    <ul aria-label="Host summary" className="flex flex-wrap gap-x-8 gap-y-1 text-14 text-muted">
+      <Fact value={String(usage.runningCount)}>of {usage.serverCount} running</Fact>
+      <Fact value={`${gigabytes(usage.allocatedMb)} GB`}>
+        {usage.totalRamMb !== null ? `of ${gigabytes(usage.totalRamMb)} GB allocated` : 'allocated'}
+      </Fact>
+      {usage.portCapacity !== null && (
+        <Fact value={String(usage.portsInUse)}>of {usage.portCapacity} ports in use</Fact>
       )}
-    </div>
+    </ul>
+  )
+}
+
+function Fact({ value, children }: { value: string; children: ReactNode }) {
+  return (
+    <li className="flex items-baseline gap-1.5">
+      <span className="font-mono text-text">{value}</span>
+      <span>{children}</span>
+    </li>
+  )
+}
+
+function EmptyServers() {
+  return (
+    <Page hasHeaderTexture={false} className="min-h-full">
+      <Lattice variant="field" seed={EMPTY_LATTICE_SEED} className="inset-0 -z-10" />
+      <PageHeader title="Servers" />
+      <section className={cn('flex flex-col pt-40 pb-24', pageGutter)}>
+        <div className="flex max-w-[30rem] flex-col items-start gap-6">
+          <div className="flex flex-col gap-2">
+            <h2 className="text-28 font-medium text-text">No servers yet</h2>
+            <p className="text-16 text-muted">Create your first Minecraft server to get started</p>
+          </div>
+          <Button asChild variant="primary" size="xl" icon={Plus}>
+            <Link to="/servers/new">Create a server</Link>
+          </Button>
+        </div>
+      </section>
+    </Page>
   )
 }
