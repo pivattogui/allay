@@ -22,7 +22,7 @@
   </p>
 </div>
 
-![Allay console for a running Paper server, with CPU, memory, players and uptime above the live log](docs/assets/console.webp)
+https://github.com/user-attachments/assets/627b97c9-f026-4c14-ba78-138ceef61772
 
 Allay replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts with a single web panel. Your worlds, backups and server JARs stay on infrastructure you control; Allay only adds the panel around them.
 
@@ -73,6 +73,8 @@ The [user guide](docs/guide/README.md) covers the rest: your first server, impor
 - Session tokens stored in the database, rate-limited sign-in, and a CLI password reset.
 
 ## Screenshots
+
+![Allay console for a running Paper server, with CPU, memory, players and uptime above the live log](docs/assets/console.webp)
 
 ![Server list with three servers, their state, software, port, memory and uptime](docs/assets/servers.webp)
 
