@@ -1,7 +1,12 @@
 defmodule Allay.Runtime.MetricsSampler do
   @moduledoc """
-  CPU/RAM via `ps` (portable, no NIF) plus player counting from the
-  log stream. Join/leave matching requires the message to be exactly
+  CPU/RAM from `/proc` plus player counting from the log stream.
+
+  The release image is the supported runtime, so usage is read from Linux
+  `/proc` only. Elsewhere (a macOS dev host) CPU/RAM stay empty while player
+  tracking, which the idle-backup rule depends on, keeps working.
+
+  Join/leave matching requires the message to be exactly
   `Name joined|left the game` — the legacy substring match counted
   chat messages quoting the phrase.
   """
@@ -11,6 +16,8 @@ defmodule Allay.Runtime.MetricsSampler do
   alias Allay.Runtime.{Event, PlayerActivity}
 
   @default_player_max 20
+  @first_cpu_window_ms 1_000
+  @clock_ticks_per_second 100
 
   @join_leave ~r/^\S+ (?<verb>joined|left) the game$/
   @list_output ~r/There are (?<count>\d+) of a max of (?<max>\d+) players online/
@@ -42,7 +49,8 @@ defmodule Allay.Runtime.MetricsSampler do
       ram_max_mb: Keyword.fetch!(opts, :ram_max_mb),
       interval_ms: Keyword.get(opts, :interval_ms, 10_000),
       cores: Keyword.get(opts, :cores, System.schedulers_online()),
-      ps_fun: Keyword.get(opts, :ps_fun, &default_ps/1),
+      usage_fun: Keyword.get(opts, :usage_fun, &read_proc_usage/1),
+      cpu_baseline: nil,
       player_count: 0,
       player_max: Keyword.get(opts, :player_max) || @default_player_max,
       last_sample: nil
@@ -62,23 +70,13 @@ defmodule Allay.Runtime.MetricsSampler do
 
   @impl true
   def handle_info(:sample, state) do
-    state =
-      case state.ps_fun.(state.os_pid) do
-        {:ok, %{rss_kb: rss_kb, cpu_percent: cpu}} ->
-          # Legacy parity: pidusage cpu was divided by os.cpus().length;
-          # ps pcpu is the same per-single-core percentage scale.
-          sample = %{
-            ram_used_mb: round(rss_kb / 1024),
-            cpu_percent: Float.round(cpu / state.cores, 1)
-          }
-
-          broadcast(%{state | last_sample: sample})
-
-        {:error, _} ->
-          state
+    {state, next_ms} =
+      case state.usage_fun.(state.os_pid) do
+        {:ok, usage} -> sample(state, usage, System.monotonic_time(:millisecond))
+        {:error, _} -> {state, state.interval_ms}
       end
 
-    Process.send_after(self(), :sample, state.interval_ms)
+    Process.send_after(self(), :sample, next_ms)
     {:noreply, state}
   end
 
@@ -88,11 +86,28 @@ defmodule Allay.Runtime.MetricsSampler do
 
   def handle_info(%Event{}, state), do: {:noreply, state}
 
+  defp sample(%{cpu_baseline: nil} = state, %{cpu_ticks: ticks}, now_ms) do
+    {%{state | cpu_baseline: {ticks, now_ms}}, min(@first_cpu_window_ms, state.interval_ms)}
+  end
+
+  defp sample(state, %{rss_kb: rss_kb, cpu_ticks: ticks}, now_ms) do
+    {last_ticks, last_ms} = state.cpu_baseline
+    cpu_ms = (ticks - last_ticks) * 1000 / @clock_ticks_per_second
+    elapsed_ms = max(now_ms - last_ms, 1)
+    single_core_percent = cpu_ms / elapsed_ms * 100
+
+    sample = %{
+      ram_used_mb: round(rss_kb / 1024),
+      cpu_percent: Float.round(single_core_percent / state.cores, 1)
+    }
+
+    {broadcast(%{state | cpu_baseline: {ticks, now_ms}, last_sample: sample}), state.interval_ms}
+  end
+
   defp track_players(state, message) do
     cond do
       captures = Regex.named_captures(@join_leave, message) ->
         delta = if captures["verb"] == "joined", do: 1, else: -1
-        # A leave also proves a player was online until now.
         record_activity(state.server_id)
         state = %{state | player_count: max(state.player_count + delta, 0)}
         broadcast_if_sampled(state)
@@ -125,8 +140,6 @@ defmodule Allay.Runtime.MetricsSampler do
     state
   end
 
-  # The timestamp marks when the payload is read, not when ps last ran: a
-  # player join rebroadcasts the previous CPU/RAM sample with a fresh count.
   defp metrics_payload(state) do
     %{
       timestamp: DateTime.utc_now(),
@@ -138,21 +151,37 @@ defmodule Allay.Runtime.MetricsSampler do
     }
   end
 
-  defp default_ps(os_pid) do
-    case System.cmd("ps", ["-o", "rss=,pcpu=", "-p", Integer.to_string(os_pid)]) do
-      {output, 0} ->
-        [rss, cpu] = output |> String.trim() |> String.split(~r/\s+/, parts: 2)
-        {:ok, %{rss_kb: String.to_integer(rss), cpu_percent: parse_float(cpu)}}
-
-      _ ->
-        {:error, :dead}
+  defp read_proc_usage(os_pid) do
+    with {:ok, stat} <- File.read("/proc/#{os_pid}/stat"),
+         {:ok, status} <- File.read("/proc/#{os_pid}/status"),
+         [_, rss_kb] <- Regex.run(~r/^VmRSS:\s+(\d+) kB/m, status) do
+      {:ok, %{rss_kb: String.to_integer(rss_kb), cpu_ticks: cpu_ticks(stat)}}
+    else
+      _ -> {:error, :unavailable}
     end
   end
 
-  defp parse_float(string) do
-    case Float.parse(string) do
-      {float, _} -> float
-      :error -> 0.0
-    end
+  defp cpu_ticks(stat) do
+    [
+      _state,
+      _ppid,
+      _pgrp,
+      _session,
+      _tty,
+      _tpgid,
+      _flags,
+      _minflt,
+      _cminflt,
+      _majflt,
+      _cmajflt,
+      utime,
+      stime | _
+    ] = fields_after_command_name(stat)
+
+    String.to_integer(utime) + String.to_integer(stime)
+  end
+
+  defp fields_after_command_name(stat) do
+    stat |> String.split(")") |> List.last() |> String.split()
   end
 end
