@@ -22,7 +22,7 @@
   </p>
 </div>
 
-https://github.com/user-attachments/assets/627b97c9-f026-4c14-ba78-138ceef61772
+https://github.com/user-attachments/assets/bc8ef1a0-570a-4ae4-8ee3-a21c3448de7c
 
 Allay replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts with a single web panel. Your worlds, backups and server JARs stay on infrastructure you control; Allay only adds the panel around them.
 
