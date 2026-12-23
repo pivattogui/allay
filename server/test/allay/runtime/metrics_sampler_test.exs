@@ -91,8 +91,6 @@ defmodule Allay.Runtime.MetricsSamplerTest do
     assert_receive %Event{type: :metrics, data: %{player_max: 20}}, 2_000
 
     Event.broadcast(id, :log, log_line("max-players=50"))
-    # max-players only updates state; it does not broadcast on its own (unlike
-    # list/join/leave). The new max surfaces on the next list output.
     refute_receive %Event{type: :metrics}, 200
 
     Event.broadcast(id, :log, log_line("There are 1 of a max of 50 players online: a"))

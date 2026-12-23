@@ -69,7 +69,6 @@ defmodule AllayWeb.ServerChannelTest do
          usage_fun: fn 4242 -> {:ok, %{rss_kb: 524_288, cpu_ticks: 500}} end}
       )
 
-      # Sampled before joining, so the push can only come from the join snapshot.
       assert_receive %Event{type: :metrics}, 2_000
       assert %{} = Runtime.metrics(server.id)
 
