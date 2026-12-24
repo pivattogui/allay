@@ -7,7 +7,7 @@ defmodule Allay.Minecraft.JarCache do
   or interrupted download never becomes a cache hit.
   """
 
-  alias Allay.Minecraft.UserAgent
+  alias Allay.Minecraft.Request
 
   # The cache key is type+version, but a version can get new builds (Paper
   # ships fixes per build). A cached JAR is reused only while it still matches
@@ -35,12 +35,8 @@ defmodule Allay.Minecraft.JarCache do
   defp download(url, checksum, path) do
     File.mkdir_p!(Path.dirname(path))
     temp_path = path <> ".part"
-    options = Application.get_env(:allay, :minecraft_req_options, [])
 
-    request =
-      Req.new(url: url, headers: [{"user-agent", UserAgent.value()}]) |> Req.merge(options)
-
-    with {:ok, %{status: 200, body: body}} <- Req.get(request),
+    with {:ok, %{status: 200, body: body}} <- Req.get(Request.new(url: url)),
          :ok <- verify_checksum(body, checksum) do
       File.write!(temp_path, body)
       File.rename!(temp_path, path)

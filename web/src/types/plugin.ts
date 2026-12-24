@@ -38,12 +38,6 @@ export interface PluginSearchHit {
   downloads: number
 }
 
-export interface PluginSearchPage {
-  hits: PluginSearchHit[]
-  total: number
-  offset: number
-}
-
 export interface PluginChangeResult {
   needsRestart: boolean
 }

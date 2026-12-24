@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchPlugins, installPlugin, removePlugin, searchPlugins, setPluginEnabled, updatePlugin } from '../lib/api'
 import { serverKeys } from '../lib/queryKeys'
 
@@ -10,16 +10,11 @@ export function usePlugins(serverId: string) {
   })
 }
 
-/** Modrinth plugins that run on the server, a page at a time. */
+/** Modrinth plugins that run on the server: the first page for `query`. */
 export function usePluginSearch(serverId: string, query: string, enabled: boolean) {
-  return useInfiniteQuery({
+  return useQuery({
     queryKey: serverKeys.pluginSearch(serverId, query),
-    queryFn: ({ pageParam }) => searchPlugins(serverId, query, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage) => {
-      const nextOffset = lastPage.offset + lastPage.hits.length
-      return lastPage.hits.length > 0 && nextOffset < lastPage.total ? nextOffset : undefined
-    },
+    queryFn: () => searchPlugins(serverId, query),
     enabled: enabled && !!serverId,
   })
 }

@@ -113,12 +113,11 @@ defmodule Allay.Servers.PluginsTest do
     end
   end
 
-  describe "search_plugins/4" do
+  describe "search_plugins/3" do
     test "asks for plugins that run on the server's Paper version", ctx do
       FakeModrinth.stub(catalog())
 
-      assert {:ok, %{hits: hits, total: 2}} =
-               Servers.search_plugins(ctx.scope, ctx.server.id, "", 0)
+      assert {:ok, hits} = Servers.search_plugins(ctx.scope, ctx.server.id, "")
 
       assert Enum.map(hits, & &1.project_id) == ["lp", "vault"]
 
@@ -136,18 +135,17 @@ defmodule Allay.Servers.PluginsTest do
     test "a query ranks by relevance", ctx do
       FakeModrinth.stub(catalog())
 
-      assert {:ok, _results} = Servers.search_plugins(ctx.scope, ctx.server.id, "perms", 20)
+      assert {:ok, _hits} = Servers.search_plugins(ctx.scope, ctx.server.id, "perms")
 
       assert_received {:modrinth_request, "GET", "/v2/search", params}
       assert params["index"] == "relevance"
-      assert params["offset"] == "20"
     end
 
     test "an outage is reported", ctx do
       FakeModrinth.stub(catalog(), available: false)
 
       assert {:error, {:catalog_unavailable, _message}} =
-               Servers.search_plugins(ctx.scope, ctx.server.id, "", 0)
+               Servers.search_plugins(ctx.scope, ctx.server.id, "")
     end
   end
 
@@ -251,15 +249,18 @@ defmodule Allay.Servers.PluginsTest do
       test_pid = self()
 
       holder =
-        spawn(fn ->
-          OperationLock.run(ctx.server.id, :backup, fn ->
-            send(test_pid, :locked)
+        start_supervised!(
+          {Task,
+           fn ->
+             OperationLock.run(ctx.server.id, :backup, fn ->
+               send(test_pid, :locked)
 
-            receive do
-              :release -> :ok
-            end
-          end)
-        end)
+               receive do
+                 :release -> :ok
+               end
+             end)
+           end}
+        )
 
       assert_receive :locked
 

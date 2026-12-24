@@ -5,9 +5,7 @@ defmodule AllayWeb.ServerPluginJSON do
     %{plugins: Enum.map(plugins, &plugin/1), catalogAvailable: catalog_available?}
   end
 
-  def search(%{hits: hits, total: total, offset: offset}) do
-    %{hits: Enum.map(hits, &hit/1), total: total, offset: offset}
-  end
+  def search(hits), do: %{hits: Enum.map(hits, &hit/1)}
 
   def installed(%{installed: filenames, needs_restart: needs_restart?}) do
     %{installed: filenames, needsRestart: needs_restart?}
