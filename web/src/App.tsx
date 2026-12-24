@@ -57,6 +57,7 @@ function App() {
                 <Route path="/servers/new" element={<CreateServerPage />} />
                 <Route path="/servers/:id" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/console" element={<ServerDetailPage />} />
+                <Route path="/servers/:id/plugins" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/backups" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/files" element={<ServerDetailPage />} />
                 <Route path="/servers/:id/settings" element={<ServerDetailPage />} />

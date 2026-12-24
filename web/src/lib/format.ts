@@ -62,6 +62,13 @@ export function formatShortDate(timestamp: string): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+/** "950", "12K", "3.3M" */
+export function formatCompactNumber(value: number): string {
+  return compactNumber.format(value)
+}
+
 export function formatServerType(type: string): string {
   return type.charAt(0).toUpperCase() + type.slice(1)
 }

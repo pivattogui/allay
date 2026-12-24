@@ -3,12 +3,13 @@ import { BackupList } from '@/components/backups/BackupList'
 import { ConsoleView } from '@/components/console/ConsoleView'
 import { FileBrowser } from '@/components/files'
 import { Page, pageGutter } from '@/components/layout/Page'
+import { PluginsPanel } from '@/components/plugins/PluginsPanel'
 import { ServerHeader } from '@/components/server/ServerHeader'
 import { ServerSettingsTab } from '@/components/settings/ServerSettingsTab'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useServers } from '@/hooks/useServers'
-import { isServerSection, matchServerPath, serverPath } from '@/lib/serverRoutes'
+import { hasPlugins, isServerSection, matchServerPath, serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -41,6 +42,8 @@ export function ServerDetailPage() {
 
   const server = servers?.find((candidate) => candidate.id === id)
   if (!server) return <NotFoundPage />
+  // The switcher keeps the open section, which a non-Paper server does not have.
+  if (section === 'plugins' && !hasPlugins(server.type)) return <Navigate to={serverPath(id)} replace />
 
   return (
     <Page className={section === 'console' || section === 'files' ? 'h-full' : undefined}>
@@ -60,6 +63,14 @@ export function ServerDetailPage() {
             lastError={server.status.lastError}
             uptimeSeconds={server.status.uptime}
             uptimeReadAt={dataUpdatedAt}
+          />
+        )}
+        {section === 'plugins' && (
+          <PluginsPanel
+            key={server.id}
+            serverId={server.id}
+            serverVersion={server.version}
+            serverState={server.status.state}
           />
         )}
         {section === 'backups' && <BackupList key={server.id} serverId={server.id} />}
