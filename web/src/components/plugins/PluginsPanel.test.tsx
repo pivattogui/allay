@@ -19,13 +19,7 @@ let searchHits: PluginSearchHit[]
 
 vi.mock('@/hooks/usePlugins', () => ({
   usePlugins: () => ({ data: pluginList, isLoading: false, isError: false }),
-  usePluginSearch: () => ({
-    data: { pages: [{ hits: searchHits, total: searchHits.length, offset: 0 }] },
-    isPending: false,
-    isError: false,
-    isFetching: false,
-    hasNextPage: false,
-  }),
+  usePluginSearch: () => ({ data: searchHits, isPending: false, isError: false, isFetching: false }),
   useInstallPlugin: () => ({ mutateAsync: installPlugin }),
   useUpdatePlugin: () => ({ mutateAsync: updatePlugin }),
   useSetPluginEnabled: () => ({ mutateAsync: setPluginEnabled }),

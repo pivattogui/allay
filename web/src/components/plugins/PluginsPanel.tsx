@@ -30,7 +30,7 @@ interface PluginsPanelProps {
 
 export function PluginsPanel({ serverId, serverVersion, serverState }: PluginsPanelProps) {
   const queryClient = useQueryClient()
-  const { data, isLoading, isError, refetch, isRefetching } = usePlugins(serverId)
+  const { data: pluginList, isLoading, isError, refetch, isRefetching } = usePlugins(serverId)
   const updatePlugin = useUpdatePlugin(serverId)
   const setPluginEnabled = useSetPluginEnabled(serverId)
   const removePlugin = useRemovePlugin(serverId)
@@ -41,7 +41,7 @@ export function PluginsPanel({ serverId, serverVersion, serverState }: PluginsPa
   const [busyFilename, setBusyFilename] = useState<string | null>(null)
   const [hasChangesAwaitingRestart, setHasChangesAwaitingRestart] = useState(false)
 
-  const plugins = data?.plugins ?? []
+  const plugins = pluginList?.plugins ?? []
   const installedProjectIds = useMemo(
     () => new Set(plugins.flatMap((plugin) => (plugin.project ? [plugin.project.id] : []))),
     [plugins],
@@ -52,8 +52,8 @@ export function PluginsPanel({ serverId, serverVersion, serverState }: PluginsPa
     if (serverState === 'starting') setHasChangesAwaitingRestart(false)
   }, [serverState])
 
-  const noteChange = (result: PluginChangeResult) => {
-    if (result.needsRestart) setHasChangesAwaitingRestart(true)
+  const noteChange = (change: PluginChangeResult) => {
+    if (change.needsRestart) setHasChangesAwaitingRestart(true)
   }
 
   const changePlugin = async (
@@ -99,7 +99,7 @@ export function PluginsPanel({ serverId, serverVersion, serverState }: PluginsPa
 
   if (isLoading) return <PluginsSkeleton />
 
-  if (isError && !data) {
+  if (isError && !pluginList) {
     return (
       <ErrorState
         title="Couldn’t load plugins"
@@ -152,7 +152,7 @@ export function PluginsPanel({ serverId, serverVersion, serverState }: PluginsPa
             </div>
           </div>
 
-          {data && !data.catalogAvailable && (
+          {pluginList && !pluginList.catalogAvailable && (
             <p className="text-13 text-muted">Modrinth could not be reached, so updates are not checked right now.</p>
           )}
 

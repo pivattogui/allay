@@ -18,30 +18,29 @@ defmodule Allay.Minecraft.DownloadTest do
     %{destination: Path.join([dir, "plugins", "x.jar"])}
   end
 
-  defp digest(algorithm, body), do: :crypto.hash(algorithm, body) |> Base.encode16(case: :lower)
+  defp digest(body), do: :crypto.hash(:sha512, body) |> Base.encode16(case: :lower)
 
   test "writes the raw body once the sha512 matches", %{destination: destination} do
     assert :ok =
              Download.fetch_verified(
                "https://cdn.example/x.jar",
                destination,
-               {:sha512, digest(:sha512, @body)}
+               digest(@body)
              )
 
     assert File.read!(destination) == @body
     refute File.exists?(destination <> ".part")
   end
 
-  test "accepts an upper-case sha1", %{destination: destination} do
-    expected = :sha |> digest(@body) |> String.upcase()
+  test "accepts an upper-case digest", %{destination: destination} do
+    expected = @body |> digest() |> String.upcase()
 
-    assert :ok =
-             Download.fetch_verified("https://cdn.example/x.jar", destination, {:sha1, expected})
+    assert :ok = Download.fetch_verified("https://cdn.example/x.jar", destination, expected)
   end
 
   test "a digest mismatch leaves nothing on disk", %{destination: destination} do
     assert {:error, message} =
-             Download.fetch_verified("https://cdn.example/x.jar", destination, {:sha512, "00"})
+             Download.fetch_verified("https://cdn.example/x.jar", destination, "00")
 
     assert message =~ "does not match its published sha512"
     refute File.exists?(destination)
@@ -52,7 +51,7 @@ defmodule Allay.Minecraft.DownloadTest do
     Req.Test.stub(Allay.Minecraft.APIStub, &Plug.Conn.send_resp(&1, 404, "missing"))
 
     assert {:error, message} =
-             Download.fetch_verified("https://cdn.example/x.jar", destination, {:sha512, "00"})
+             Download.fetch_verified("https://cdn.example/x.jar", destination, "00")
 
     assert message =~ "status 404"
     refute File.exists?(destination)

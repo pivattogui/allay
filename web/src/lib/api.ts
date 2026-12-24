@@ -1,4 +1,4 @@
-import type { PluginChangeResult, PluginInstallResult, PluginList, PluginSearchPage } from '../types/plugin'
+import type { PluginChangeResult, PluginInstallResult, PluginList, PluginSearchHit } from '../types/plugin'
 import type { Backup, Server, SourceBackup } from '../types/server'
 import { currentAuthToken, backendFetch as fetch } from './backend'
 
@@ -473,9 +473,9 @@ export async function fetchPlugins(serverId: string): Promise<PluginList> {
   return (await api.get<PluginList>(pluginsPath(serverId))).data
 }
 
-export async function searchPlugins(serverId: string, query: string, offset: number): Promise<PluginSearchPage> {
-  const params = new URLSearchParams({ query, offset: String(offset) })
-  return (await api.get<PluginSearchPage>(`${pluginsPath(serverId)}/search?${params}`)).data
+export async function searchPlugins(serverId: string, query: string): Promise<PluginSearchHit[]> {
+  const params = new URLSearchParams({ query })
+  return (await api.get<{ hits: PluginSearchHit[] }>(`${pluginsPath(serverId)}/search?${params}`)).data.hits
 }
 
 export async function installPlugin(serverId: string, projectId: string): Promise<PluginInstallResult> {

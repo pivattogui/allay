@@ -31,11 +31,11 @@ defmodule Allay.FakeModrinth do
 
   @doc """
   A version of `project_id` whose primary file has `bytes`. `opts`:
-  `:published` (ISO-8601), `:type`, `:dependencies`, `:game_versions`,
-  `:loaders`, `:filename`, `:sha512` (to publish a wrong digest).
+  `:published` (ISO-8601), `:type`, `:dependencies`, `:sha512` (to publish a
+  wrong digest).
   """
   def version(id, project_id, version_number, bytes, opts \\ []) do
-    filename = Keyword.get(opts, :filename, "#{project_id}-#{version_number}.jar")
+    filename = "#{project_id}-#{version_number}.jar"
 
     %{
       "id" => id,
@@ -44,8 +44,8 @@ defmodule Allay.FakeModrinth do
       "version_type" => Keyword.get(opts, :type, "release"),
       "date_published" => Keyword.get(opts, :published, "2026-01-01T00:00:00Z"),
       "dependencies" => Keyword.get(opts, :dependencies, []),
-      "loaders" => Keyword.get(opts, :loaders, ["paper", "spigot", "bukkit"]),
-      "game_versions" => Keyword.get(opts, :game_versions, [@game_version]),
+      "loaders" => ["paper", "spigot", "bukkit"],
+      "game_versions" => [@game_version],
       "files" => [
         %{
           "url" => "https://cdn.modrinth.com/data/#{project_id}/versions/#{id}/#{filename}",
@@ -62,7 +62,8 @@ defmodule Allay.FakeModrinth do
   @doc """
   Serves `catalog` (`%{projects: [project], versions: [version]}`). Pass
   `available: false` to answer every API call with 503, as an outage would.
-  `test_pid` receives `{:modrinth_request, method, path, params}` per call.
+  The calling process receives `{:modrinth_request, method, path, params}`
+  for each request.
   """
   def stub(catalog, opts \\ []) do
     test_pid = self()
