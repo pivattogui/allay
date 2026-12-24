@@ -22,7 +22,7 @@
 
 https://github.com/user-attachments/assets/bc8ef1a0-570a-4ae4-8ee3-a21c3448de7c
 
-Allay runs Paper and Vanilla servers on your own machine and gives you one web panel for everything around them: a live console, real-time metrics, a file editor and scheduled backups. It replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts, while your worlds, backups and server JARs stay on infrastructure you control.
+Allay runs Paper, Vanilla and modpack servers on your own machine and gives you one web panel for everything around them: a live console, real-time metrics, plugins from Modrinth, a file editor and scheduled backups. It replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts, while your worlds, backups and server JARs stay on infrastructure you control.
 
 ## Quick start
 
@@ -43,8 +43,13 @@ Open <http://localhost:8080>, create the administrator account, then create a se
 
 **Run servers**
 - Paper or Vanilla at any release, starting from a new world, an Allay backup or a `.zip`/`.tar.gz` from another host.
+- Modpacks from Modrinth or a `.mrpack` file, on Fabric, Forge or NeoForge: the loader, the mods and the pack's configuration install in the background while the console shows each step.
 - World generation and gameplay settings (seed, level type, game mode, difficulty, whitelist) ready before the first start.
 - Switch software or version later; the Nether, the End and custom-named worlds come along.
+
+**Plugins**
+- Search Modrinth for plugins that run on your Paper version and install them with the plugins they need.
+- Enable, disable, update or remove each one; jars you uploaded yourself are recognised and updated too.
 
 **Operate**
 - Live console over WebSockets: follow the log and send commands as they run.
@@ -84,6 +89,7 @@ The [user guide](docs/guide/README.md) walks through everything after the quick 
 |---|---|
 | [Installation](docs/guide/installation.md) | Requirements, configuration, reverse proxy, running without Compose |
 | [Your first server](docs/guide/first-server.md) | Creating, starting and connecting; console, files and settings |
+| [Plugins and modpacks](docs/guide/plugins-and-modpacks.md) | Plugins on Paper; servers created from modpacks |
 | [Importing an existing world](docs/guide/importing.md) | Bringing a world or a whole server from another host |
 | [Backups and restore](docs/guide/backups.md) | Manual and automatic backups, retention, restore |
 | [Upgrading Allay](docs/guide/upgrading.md) | Moving to a new release and rolling back |

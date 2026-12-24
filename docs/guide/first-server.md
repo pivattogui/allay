@@ -4,8 +4,8 @@
 
 Choose **New server** on the server list. The form asks for:
 
-- **Start from**: **New world** (generated on the first start), **From a backup** or **Upload an archive**. The last two are covered in [Importing an existing world](importing.md).
-- **Software**: **Paper**, which runs plugins and is tuned for performance, or **Vanilla**, the unmodified official server.
+- **Start from**: **New world** (generated on the first start), **From a backup**, **Upload an archive** or **Modpack**. Backups and archives are covered in [Importing an existing world](importing.md), modpacks in [Plugins and modpacks](plugins-and-modpacks.md).
+- **Software**: **Paper**, which runs plugins and is tuned for performance, or **Vanilla**, the unmodified official server. A modpack brings its own.
 - **Version**: the list holds every Vanilla release, or the Paper versions with a stable build. The newest is listed first.
 - **Name**: shown in the list and the console. You can rename the server later.
 
@@ -45,7 +45,7 @@ Text and configuration files up to 1 MiB open in the editor, with line numbers, 
 |---|---|
 | Identity | Name, port and server icon. |
 | Resources | Minimum and maximum memory, and extra JVM arguments. |
-| Version and Java | Switch between Paper and Vanilla or change version, and pick the Java runtime. |
+| Version and Java | Switch between Paper and Vanilla or change version, and pick the Java runtime. A modpack server shows its loader and Minecraft version instead. |
 | Automation | Auto-start when Allay starts, automatic restart after a crash, and scheduled restarts. |
 | Game rules | MOTD, max players, difficulty, game mode, view distance, spawn protection, PVP and hardcore. |
 | server.properties | The whole file as raw text, comments included. |
