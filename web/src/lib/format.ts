@@ -69,6 +69,14 @@ export function formatCompactNumber(value: number): string {
   return compactNumber.format(value)
 }
 
+const serverTypeNames: Record<string, string> = {
+  vanilla: 'Vanilla',
+  paper: 'Paper',
+  fabric: 'Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+}
+
 export function formatServerType(type: string): string {
-  return type.charAt(0).toUpperCase() + type.slice(1)
+  return serverTypeNames[type] ?? type.charAt(0).toUpperCase() + type.slice(1)
 }

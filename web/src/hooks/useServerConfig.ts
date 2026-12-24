@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import type { ModLoader } from '@/lib/serverSoftware'
 
 export interface ServerConfig {
   id: string
   name: string
-  type: 'vanilla' | 'paper'
+  type: 'vanilla' | 'paper' | ModLoader
   version: string
+  loaderVersion: string | null
   port: number
   ramMinMb: number
   ramMaxMb: number

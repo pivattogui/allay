@@ -48,6 +48,31 @@ defmodule Allay.Servers.RuntimeBridgeTest do
     struct(base, attrs)
   end
 
+  describe "launch target" do
+    test "follows the server's loader", %{java21: java21} do
+      JavaRegistry.put(%{21 => java21})
+
+      assert {:ok, %Spec{launch: {:jar, "server.jar"}}} =
+               RuntimeBridge.build_spec(
+                 server(type: "paper", version: "1.21.4", java_version: "21")
+               )
+
+      neoforge =
+        server(
+          type: "neoforge",
+          version: "1.21.1",
+          loader_version: "21.1.268",
+          java_version: "21"
+        )
+
+      assert {:ok,
+              %Spec{
+                launch: {:args_file, "libraries/net/neoforged/neoforge/21.1.268/unix_args.txt"}
+              }} =
+               RuntimeBridge.build_spec(neoforge)
+    end
+  end
+
   describe "resolver policy" do
     test "row 1: java_path override wins even when registry has matches", %{java21: java21} do
       JavaRegistry.put(%{21 => java21})

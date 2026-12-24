@@ -30,6 +30,7 @@ defmodule AllayWeb.ServerConfigController do
       name: server.name,
       type: server.type,
       version: server.version,
+      loaderVersion: server.loader_version,
       port: server.port,
       ramMinMb: server.ram_min_mb,
       ramMaxMb: server.ram_max_mb,

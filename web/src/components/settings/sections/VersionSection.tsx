@@ -22,6 +22,7 @@ import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfi
 import { useVersionMigration } from '@/hooks/useVersionMigration'
 import { formatServerType } from '@/lib/format'
 import { isDowngrade } from '@/lib/minecraftVersion'
+import { isModLoaderType } from '@/lib/serverSoftware'
 import { SettingsGroup } from '../SettingsControls'
 
 interface VersionSectionProps {
@@ -31,22 +32,120 @@ interface VersionSectionProps {
 }
 
 export function VersionSection({ serverId, config, isRunning }: VersionSectionProps) {
-  const [selectedType, setSelectedType] = useState<'vanilla' | 'paper'>(config.type)
-  const [selectedVersion, setSelectedVersion] = useState(config.version)
   const [selectedJava, setSelectedJava] = useState(config.javaPath || '')
-  const [showMigrationDialog, setShowMigrationDialog] = useState(false)
-  const [isDowngradeAcknowledged, setIsDowngradeAcknowledged] = useState(false)
   const { toast } = useToast()
 
   const { data: javaVersions = [], isLoading: loadingJava } = useJavaVersions()
   const refreshJava = useRefreshJavaVersions()
-  const { data: versions = [], isLoading: loadingVersions, isError: versionsError } = useMinecraftVersions(selectedType)
-  const migrate = useVersionMigration(serverId)
   const updateConfig = useUpdateServerConfig(serverId)
 
-  const hasVersionChange = selectedType !== config.type || selectedVersion !== config.version
   const hasJavaChange = selectedJava !== (config.javaPath || '')
-  const isDowngradeSelected = isDowngrade(config.version, selectedVersion)
+
+  const handleSaveJava = async () => {
+    try {
+      await updateConfig.mutateAsync({
+        javaPath: selectedJava || null,
+      })
+      toast({ title: 'Java path updated successfully' })
+    } catch {
+      toast({ title: 'Failed to update Java path', variant: 'destructive' })
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-10">
+      {isModLoaderType(config.type) ? (
+        <SettingsGroup
+          title="Server Version"
+          description="The loader and Minecraft version its modpack was built for. Its mods only load on these, so the server keeps them."
+        >
+          <dl className="grid grid-cols-2 gap-4 sm:max-w-[28rem]">
+            <div className="flex flex-col gap-1">
+              <dt className="text-13 text-muted">Loader</dt>
+              <dd className="font-mono text-14 text-text">
+                {formatServerType(config.type)} {config.loaderVersion}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1">
+              <dt className="text-13 text-muted">Minecraft</dt>
+              <dd className="font-mono text-14 text-text">{config.version}</dd>
+            </div>
+          </dl>
+        </SettingsGroup>
+      ) : (
+        <VersionMigration serverId={serverId} type={config.type} version={config.version} isRunning={isRunning} />
+      )}
+
+      <SettingsGroup title="Java Runtime" description="Select a detected Java version or enter a custom path">
+        <div className="flex gap-2">
+          <Select
+            value={selectedJava || '_system'}
+            onValueChange={(v) => setSelectedJava(v === '_system' ? '' : v)}
+            disabled={loadingJava}
+          >
+            <SelectTrigger aria-label="Java Runtime">
+              <SelectValue placeholder={loadingJava ? 'Detecting Java...' : 'System default (java)'} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_system">System default (java)</SelectItem>
+              {javaVersions.map((jv) => (
+                <SelectItem key={jv.path} value={jv.path}>
+                  {jv.vendor ? `${jv.vendor} ` : ''}
+                  {jv.version}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button size="lg" icon={RefreshCw} onClick={() => refreshJava.mutate()} isLoading={refreshJava.isPending}>
+            Refresh
+          </Button>
+        </div>
+
+        {selectedJava && (
+          <Input
+            value={selectedJava}
+            onChange={(e) => setSelectedJava(e.target.value)}
+            placeholder="/path/to/java"
+            aria-label="Java path"
+            isMono
+          />
+        )}
+
+        <div>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={handleSaveJava}
+            disabled={!hasJavaChange}
+            isLoading={updateConfig.isPending}
+          >
+            Save Java Path
+          </Button>
+        </div>
+      </SettingsGroup>
+    </div>
+  )
+}
+
+interface VersionMigrationProps {
+  serverId: string
+  type: 'vanilla' | 'paper'
+  version: string
+  isRunning: boolean
+}
+
+function VersionMigration({ serverId, type, version, isRunning }: VersionMigrationProps) {
+  const [selectedType, setSelectedType] = useState(type)
+  const [selectedVersion, setSelectedVersion] = useState(version)
+  const [showMigrationDialog, setShowMigrationDialog] = useState(false)
+  const [isDowngradeAcknowledged, setIsDowngradeAcknowledged] = useState(false)
+  const { toast } = useToast()
+
+  const { data: versions = [], isLoading: loadingVersions, isError: versionsError } = useMinecraftVersions(selectedType)
+  const migrate = useVersionMigration(serverId)
+
+  const hasVersionChange = selectedType !== type || selectedVersion !== version
+  const isDowngradeSelected = isDowngrade(version, selectedVersion)
 
   const handleMigrate = async () => {
     try {
@@ -69,26 +168,15 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
     }
   }
 
-  const handleSaveJava = async () => {
-    try {
-      await updateConfig.mutateAsync({
-        javaPath: selectedJava || null,
-      })
-      toast({ title: 'Java path updated successfully' })
-    } catch {
-      toast({ title: 'Failed to update Java path', variant: 'destructive' })
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-10">
+    <>
       <SettingsGroup
         title="Change Server Version"
         description={
           <>
             Currently{' '}
             <span className="font-mono text-text-2">
-              {formatServerType(config.type)} {config.version}
+              {formatServerType(type)} {version}
             </span>
             . A backup is created before the switch.
           </>
@@ -164,54 +252,6 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Java Runtime" description="Select a detected Java version or enter a custom path">
-        <div className="flex gap-2">
-          <Select
-            value={selectedJava || '_system'}
-            onValueChange={(v) => setSelectedJava(v === '_system' ? '' : v)}
-            disabled={loadingJava}
-          >
-            <SelectTrigger aria-label="Java Runtime">
-              <SelectValue placeholder={loadingJava ? 'Detecting Java...' : 'System default (java)'} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="_system">System default (java)</SelectItem>
-              {javaVersions.map((jv) => (
-                <SelectItem key={jv.path} value={jv.path}>
-                  {jv.vendor ? `${jv.vendor} ` : ''}
-                  {jv.version}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button size="lg" icon={RefreshCw} onClick={() => refreshJava.mutate()} isLoading={refreshJava.isPending}>
-            Refresh
-          </Button>
-        </div>
-
-        {selectedJava && (
-          <Input
-            value={selectedJava}
-            onChange={(e) => setSelectedJava(e.target.value)}
-            placeholder="/path/to/java"
-            aria-label="Java path"
-            isMono
-          />
-        )}
-
-        <div>
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={handleSaveJava}
-            disabled={!hasJavaChange}
-            isLoading={updateConfig.isPending}
-          >
-            Save Java Path
-          </Button>
-        </div>
-      </SettingsGroup>
-
       <Dialog
         open={showMigrationDialog}
         onOpenChange={(open) => {
@@ -232,7 +272,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
               <div className="flex flex-col gap-1">
                 <dt className="text-13 text-muted">From</dt>
                 <dd className="font-mono text-14 text-text">
-                  {formatServerType(config.type)} {config.version}
+                  {formatServerType(type)} {version}
                 </dd>
               </div>
               <div className="flex flex-col gap-1">
@@ -251,7 +291,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
             {isDowngradeSelected && (
               <>
                 <p className="rounded-card border border-bad-border bg-bad-soft px-4 py-3 text-13 text-text">
-                  {selectedVersion} is older than {config.version}. Opening a world in an older version can corrupt it
+                  {selectedVersion} is older than {version}. Opening a world in an older version can corrupt it
                   permanently. Restore the automatic backup if the server fails to load the world.
                 </p>
                 <div className="flex items-center gap-3">
@@ -284,6 +324,6 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

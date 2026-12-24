@@ -655,6 +655,7 @@ defmodule Allay.Servers do
 
     with :ok <- validate_migration_type(type),
          {:ok, server} <- get_server(scope, id),
+         :ok <- ensure_migratable_software(server),
          :ok <- ensure_migratable(runtime, server.id),
          :ok <- ensure_downgrade_confirmed(server.version, version, opts),
          {:ok, major} <- JavaGate.assert_available(type, version),
@@ -677,6 +678,11 @@ defmodule Allay.Servers do
 
   defp validate_migration_type(type) when type in @migratable_types, do: :ok
   defp validate_migration_type(_type), do: {:error, :invalid_server_type}
+
+  # A modded server's mods target its loader and Minecraft version; swapping
+  # either would leave them unable to load.
+  defp ensure_migratable_software(%Server{type: type}) when type in @migratable_types, do: :ok
+  defp ensure_migratable_software(%Server{}), do: {:error, :migration_unsupported}
 
   defp ensure_migratable(runtime, id) do
     if runtime.status(id).state in @active_states,

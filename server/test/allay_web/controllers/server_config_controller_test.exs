@@ -7,7 +7,7 @@ defmodule AllayWeb.ServerConfigControllerTest do
   alias Allay.Accounts
 
   @config_keys ~w(
-    id name type version port ramMinMb ramMaxMb jvmArgs javaPath
+    id name type version loaderVersion port ramMinMb ramMaxMb jvmArgs javaPath
     autoStart autoRestart restartLimit restartSchedule iconPath
   )
 
@@ -26,7 +26,7 @@ defmodule AllayWeb.ServerConfigControllerTest do
   end
 
   describe "GET /api/servers/:id/config" do
-    test "200 with the 14-field projection", %{conn: conn} do
+    test "200 with the 15-field projection", %{conn: conn} do
       server = server_fixture()
 
       assert %{"config" => config} =
