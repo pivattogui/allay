@@ -62,6 +62,13 @@ defmodule AllayWeb.Router do
 
     post "/:id/migrate", ServerController, :migrate
 
+    get "/:id/plugins", ServerPluginController, :index
+    get "/:id/plugins/search", ServerPluginController, :search
+    post "/:id/plugins", ServerPluginController, :create
+    post "/:id/plugins/:filename/update", ServerPluginController, :update
+    patch "/:id/plugins/:filename", ServerPluginController, :toggle
+    delete "/:id/plugins/:filename", ServerPluginController, :delete
+
     post "/:id/files/list", ServerFileController, :list
     get "/:id/files/read/*path", ServerFileController, :read
     put "/:id/files/write/*path", ServerFileController, :write

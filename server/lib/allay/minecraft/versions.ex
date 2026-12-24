@@ -5,7 +5,7 @@ defmodule Allay.Minecraft.Versions do
   is no static version→Java table to maintain.
   """
 
-  alias Allay.Minecraft.UserAgent
+  alias Allay.Minecraft.Request
 
   @mojang_manifest_url "https://launchermeta.mojang.com/mc/game/version_manifest.json"
   @paper_api_base "https://fill.papermc.io/v3/projects/paper"
@@ -146,20 +146,5 @@ defmodule Allay.Minecraft.Versions do
     end
   end
 
-  defp get_json(url) do
-    options = Application.get_env(:allay, :minecraft_req_options, [])
-
-    request =
-      Req.new(
-        url: url,
-        headers: [{"user-agent", UserAgent.value()}, {"accept", "application/json"}]
-      )
-      |> Req.merge(options)
-
-    case Req.get(request) do
-      {:ok, %{status: 200, body: body}} -> {:ok, body}
-      {:ok, %{status: status}} -> {:error, "Request to #{url} failed with status #{status}"}
-      {:error, exception} -> {:error, "Request to #{url} failed: #{Exception.message(exception)}"}
-    end
-  end
+  defp get_json(url), do: Request.get(url, headers: [{"accept", "application/json"}])
 end

@@ -1,11 +1,11 @@
-import { Archive, ChevronLeft, Folder, PanelLeft, Plus, Server, Settings, Terminal } from 'lucide-react'
+import { Archive, ChevronLeft, Folder, PanelLeft, Plus, Puzzle, Server, Settings, Terminal } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { AllayMark } from '@/components/brand/AllayMark'
 import { StateMark } from '@/components/ui/chip'
 import { Icon } from '@/components/ui/icon'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useServers } from '@/hooks/useServers'
-import { matchServerPath, type ServerSection, serverPath } from '@/lib/serverRoutes'
+import { hasPlugins, matchServerPath, type ServerSection, serverPath } from '@/lib/serverRoutes'
 import { cn } from '@/lib/utils'
 import type { Server as ServerRecord } from '@/types/server'
 import { AccountMenu } from './AccountMenu'
@@ -15,6 +15,7 @@ import { UsageSummary } from './UsageSummary'
 
 const sectionLinks: { section: ServerSection; label: string; icon: typeof Archive }[] = [
   { section: 'console', label: 'Console', icon: Terminal },
+  { section: 'plugins', label: 'Plugins', icon: Puzzle },
   { section: 'backups', label: 'Backups', icon: Archive },
   { section: 'files', label: 'Files', icon: Folder },
   { section: 'settings', label: 'Settings', icon: Settings },
@@ -164,17 +165,19 @@ function ServerNav({ server, servers, section, isCollapsed, onNavigate }: Server
           onNavigate={onNavigate}
         />
       </div>
-      {sectionLinks.map((link) => (
-        <NavItem
-          key={link.section}
-          to={serverPath(server.id, link.section)}
-          label={link.label}
-          icon={link.icon}
-          isActive={section === link.section}
-          isCollapsed={isCollapsed}
-          onNavigate={onNavigate}
-        />
-      ))}
+      {sectionLinks
+        .filter((link) => link.section !== 'plugins' || hasPlugins(server.type))
+        .map((link) => (
+          <NavItem
+            key={link.section}
+            to={serverPath(server.id, link.section)}
+            label={link.label}
+            icon={link.icon}
+            isActive={section === link.section}
+            isCollapsed={isCollapsed}
+            onNavigate={onNavigate}
+          />
+        ))}
     </>
   )
 }
