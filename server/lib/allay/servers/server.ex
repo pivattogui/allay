@@ -17,6 +17,7 @@ defmodule Allay.Servers.Server do
     field :name, :string
     field :type, :string
     field :version, :string
+    field :loader_version, :string
     field :port, :integer
     field :ram_min_mb, :integer, default: 1024
     field :ram_max_mb, :integer, default: 2048
@@ -35,7 +36,11 @@ defmodule Allay.Servers.Server do
     timestamps(type: :utc_datetime)
   end
 
-  @valid_types ~w(vanilla paper)
+  @loader_types ~w(fabric forge neoforge)
+  @valid_types ~w(vanilla paper) ++ @loader_types
+
+  @doc "Server types that run a mod loader on top of Minecraft."
+  def loader_types, do: @loader_types
 
   @doc """
   Changeset for server creation. Validates all required fields and business

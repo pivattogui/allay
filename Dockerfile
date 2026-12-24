@@ -42,7 +42,7 @@ RUN apt-get update \
  && echo "deb [signed-by=/usr/share/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" \
       > /etc/apt/sources.list.d/adoptium.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends temurin-21-jre temurin-25-jre \
+ && apt-get install -y --no-install-recommends temurin-8-jre temurin-17-jre temurin-21-jre temurin-25-jre \
  && rm -rf /var/lib/apt/lists/*
 # UTF-8 locale for the BEAM
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen

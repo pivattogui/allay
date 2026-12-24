@@ -10,7 +10,7 @@ A Minecraft server's log is in its **Console**, and older logs and crash reports
 
 ## Java
 
-The image ships Temurin 21 and 25. For each server, Allay reads the Java version that Mojang lists for that Minecraft version and uses that exact major if installed, or otherwise the nearest newer one. Versions that ask for Java 8, 16 or 17 therefore run on Java 21. Some old versions and plugins do not work on a newer Java than they were built for.
+The image ships Temurin 8, 17, 21 and 25. For each server, Allay reads the Java version that Mojang lists for that Minecraft version and uses that exact major if installed, or otherwise the nearest newer one, so every version runs on the Java it was built for; only versions that ask for Java 16 run on 17. Modded servers run on the Java of their Minecraft version too.
 
 | Message | Cause | Fix |
 |---|---|---|

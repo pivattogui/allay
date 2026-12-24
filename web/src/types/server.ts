@@ -11,6 +11,8 @@ export interface Server {
   name: string
   type: string
   version: string
+  /** The Fabric, Forge or NeoForge version; null for Vanilla and Paper. */
+  loaderVersion?: string | null
   port: number
   ramMinMb: number
   ramMaxMb: number

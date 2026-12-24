@@ -451,7 +451,7 @@ defmodule Allay.Runtime.ServerRuntime do
       not File.dir?(spec.directory) ->
         {:error, :server_dir_not_found}
 
-      not File.exists?(Path.join(spec.directory, "server.jar")) ->
+      not File.exists?(Path.join(spec.directory, Spec.launch_file(spec))) ->
         {:error, :server_jar_not_found}
 
       true ->

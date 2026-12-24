@@ -130,7 +130,12 @@ defmodule AllayWeb.FallbackController do
   end
 
   def call(conn, {:error, :server_jar_not_found}) do
-    error(conn, :internal_server_error, "server.jar not found", "SERVER_JAR_NOT_FOUND")
+    error(
+      conn,
+      :internal_server_error,
+      "The file the server starts from is missing (server.jar or the loader's launch arguments)",
+      "SERVER_JAR_NOT_FOUND"
+    )
   end
 
   def call(conn, {:error, :server_dir_not_found}) do
@@ -199,6 +204,15 @@ defmodule AllayWeb.FallbackController do
       :conflict,
       "Moving to an older version can corrupt the world; confirm the downgrade to continue",
       "DOWNGRADE_NOT_CONFIRMED"
+    )
+  end
+
+  def call(conn, {:error, :migration_unsupported}) do
+    error(
+      conn,
+      :conflict,
+      "Modded servers keep the loader and Minecraft version their mods were made for",
+      "MIGRATION_UNSUPPORTED"
     )
   end
 

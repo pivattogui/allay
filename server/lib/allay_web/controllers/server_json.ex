@@ -3,7 +3,7 @@ defmodule AllayWeb.ServerJSON do
   Wire serializer for server resources, byte-compatible with the legacy TS
   backend's camelCase shape. Reused by every controller that returns a server.
 
-  The wire row is the 20 persisted columns (camelCase) plus a `status` object.
+  The wire row is the 21 persisted columns (camelCase) plus a `status` object.
   `status` always carries `state`; `pid`, `uptime`, and `lastError` are omitted
   when nil (legacy optional-field parity).
   """
@@ -20,13 +20,14 @@ defmodule AllayWeb.ServerJSON do
     %{server: server(%{server: server, status: status})}
   end
 
-  @doc "Renders one server's wire map (the 20-field row + status object)."
+  @doc "Renders one server's wire map (the 21-field row + status object)."
   def server(%{server: %Server{} = server, status: status}) do
     %{
       id: server.id,
       name: server.name,
       type: server.type,
       version: server.version,
+      loaderVersion: server.loader_version,
       port: server.port,
       ramMinMb: server.ram_min_mb,
       ramMaxMb: server.ram_max_mb,

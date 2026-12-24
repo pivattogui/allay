@@ -75,7 +75,7 @@ defmodule Allay.Servers.ServerTest do
     end
 
     test "invalid type rejected" do
-      cs = Server.create_changeset(%Server{}, build(%{type: "forge"}))
+      cs = Server.create_changeset(%Server{}, build(%{type: "quilt"}))
       assert %{type: [_ | _]} = errors_on(cs)
     end
   end

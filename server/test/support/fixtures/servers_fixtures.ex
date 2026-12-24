@@ -35,6 +35,7 @@ defmodule Allay.ServersFixtures do
       :name,
       :type,
       :version,
+      :loader_version,
       :port,
       :ram_min_mb,
       :ram_max_mb,

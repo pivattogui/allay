@@ -7,11 +7,6 @@ export function isServerSection(value: string | null | undefined): value is Serv
   return serverSections.includes(value as ServerSection)
 }
 
-/** Only Paper runs Bukkit-family plugins. */
-export function hasPlugins(serverType: string): boolean {
-  return serverType === 'paper'
-}
-
 export function serverPath(id: string, section: ServerSection = 'console'): string {
   return `/servers/${id}/${section}`
 }

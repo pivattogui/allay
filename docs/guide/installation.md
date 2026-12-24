@@ -6,7 +6,7 @@
 - Enough memory for the Minecraft servers you plan to run. Each server can grow up to its configured maximum memory, and Allay caps that setting at the host's RAM, or at the container's memory limit when one is set.
 - Outbound HTTPS to Mojang and PaperMC, from which Allay downloads version lists and server JARs.
 
-You don't need Java on the host: the image ships Temurin 21 and 25.
+You don't need Java on the host: the image ships Temurin 8, 17, 21 and 25.
 
 ## Install with Compose
 

@@ -17,6 +17,7 @@ defmodule Allay.Servers.RuntimeBridge do
   """
 
   alias Allay.Minecraft.JavaRuntime
+  alias Allay.Minecraft.Loaders
   alias Allay.Runtime.Spec
   alias Allay.Servers.JavaRegistry
   alias Allay.Servers.Server
@@ -66,6 +67,7 @@ defmodule Allay.Servers.RuntimeBridge do
       ram_min_mb: server.ram_min_mb,
       ram_max_mb: server.ram_max_mb,
       jvm_args: server.jvm_args || "",
+      launch: Loaders.launch_target(server.type, server.version, server.loader_version),
       rcon_host: "127.0.0.1",
       rcon_port: server.rcon_port,
       rcon_password: server.rcon_password,

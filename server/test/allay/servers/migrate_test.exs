@@ -145,6 +145,14 @@ defmodule Allay.Servers.MigrateTest do
                Servers.migrate_server(scope(), server.id, "forge", "1.21.11", data_dir: data_dir)
     end
 
+    test "a modded server keeps its loader and Minecraft version", %{data_dir: data_dir} do
+      server =
+        seeded_server(data_dir, %{type: "neoforge", version: "1.21.1", loader_version: "21.1.268"})
+
+      assert {:error, :migration_unsupported} =
+               Servers.migrate_server(scope(), server.id, "paper", "1.21.4", data_dir: data_dir)
+    end
+
     test "404 for an unknown server", %{data_dir: data_dir} do
       assert {:error, :not_found} =
                Servers.migrate_server(

@@ -43,6 +43,13 @@ defmodule Allay.Servers.JavaGateTest do
       assert {:ok, 21} = JavaGate.required_major("vanilla", "1.21.11")
     end
 
+    test "a mod loader needs the Java of its Minecraft version" do
+      stub()
+
+      assert JavaGate.required_major("neoforge", "1.21.11") == {:ok, 21}
+      assert JavaGate.required_major("fabric", "1.21.11") == {:ok, 21}
+    end
+
     test "lookup failure becomes {:error, {:java_lookup_failed, _}}" do
       stub(manifest_status: 404)
 

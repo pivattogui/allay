@@ -83,7 +83,7 @@ REST routes use `AllayWeb.Plugs.ApiAuth`, which resolves a database-backed beare
 
 ## Production
 
-The root `Dockerfile` builds the frontend, copies `web/dist` into the release's `priv/static`, assembles the Phoenix release, and installs Temurin 21 and 25. Phoenix serves the bundle through `Plug.Static` and falls back to `index.html` through `AllayWeb.SPAController`, so production is single-origin and needs no CORS. The image runs Ecto migrations before starting and requires only `DATABASE_URL`; `SECRET_KEY_BASE` is generated into `DATA_DIR` on first boot when unset.
+The root `Dockerfile` builds the frontend, copies `web/dist` into the release's `priv/static`, assembles the Phoenix release, and installs Temurin 8, 17, 21 and 25. Phoenix serves the bundle through `Plug.Static` and falls back to `index.html` through `AllayWeb.SPAController`, so production is single-origin and needs no CORS. The image runs Ecto migrations before starting and requires only `DATABASE_URL`; `SECRET_KEY_BASE` is generated into `DATA_DIR` on first boot when unset.
 
 `compose.yaml` is the supported installation: PostgreSQL plus the `ghcr.io/pivattogui/allay` image, with no required configuration. `ALLAY_ORIGIN` is needed only behind a TLS-terminating proxy, where Phoenix cannot infer the browser origin for the WebSocket origin check.
 
