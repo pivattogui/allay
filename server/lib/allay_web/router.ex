@@ -61,6 +61,7 @@ defmodule AllayWeb.Router do
     delete "/:id/icon", ServerIconController, :delete
 
     post "/:id/migrate", ServerController, :migrate
+    post "/:id/install", ServerController, :retry_install
 
     get "/:id/plugins", ServerPluginController, :index
     get "/:id/plugins/search", ServerPluginController, :search
@@ -99,6 +100,14 @@ defmodule AllayWeb.Router do
     pipe_through [:api, :authenticated]
 
     post "/analyze", ImportController, :analyze_for_new_server
+  end
+
+  scope "/api/modpacks", AllayWeb do
+    pipe_through [:api, :authenticated]
+
+    get "/search", ModpackController, :search
+    get "/:project_id/versions", ModpackController, :versions
+    post "/upload", ModpackController, :upload
   end
 
   scope "/api/downloads", AllayWeb do

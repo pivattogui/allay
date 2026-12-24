@@ -16,6 +16,7 @@ defmodule Allay.Servers.OperationLock do
           | :delete
           | :file_write
           | :plugins
+          | :install
           | :configuration
           | :lifecycle
 

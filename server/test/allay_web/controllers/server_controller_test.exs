@@ -24,7 +24,7 @@ defmodule AllayWeb.ServerControllerTest do
   @wire_keys ~w(
     id name type version loaderVersion port ramMinMb ramMaxMb javaVersion directory
     autoStart autoRestart restartLimit iconPath jvmArgs javaPath
-    restartSchedule rconPort status createdAt updatedAt
+    restartSchedule rconPort install modpack status createdAt updatedAt
   )
 
   setup %{conn: conn} do

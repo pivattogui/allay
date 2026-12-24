@@ -3,6 +3,7 @@ import { BackupList } from '@/components/backups/BackupList'
 import { ConsoleView } from '@/components/console/ConsoleView'
 import { FileBrowser } from '@/components/files'
 import { Page, pageGutter } from '@/components/layout/Page'
+import { ModpackInstallPanel } from '@/components/modpacks/ModpackInstallPanel'
 import { PluginsPanel } from '@/components/plugins/PluginsPanel'
 import { ServerHeader } from '@/components/server/ServerHeader'
 import { ServerSettingsTab } from '@/components/settings/ServerSettingsTab'
@@ -55,7 +56,8 @@ export function ServerDetailPage() {
           section !== 'console' && section !== 'files' && 'pb-12',
         )}
       >
-        {section === 'console' && (
+        {section === 'console' && server.install && <ModpackInstallPanel key={server.id} server={server} />}
+        {section === 'console' && !server.install && (
           <ConsoleView
             key={server.id}
             serverId={server.id}

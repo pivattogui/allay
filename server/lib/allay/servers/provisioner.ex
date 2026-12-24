@@ -4,7 +4,7 @@ defmodule Allay.Servers.Provisioner do
   downgrade guard → java gate → jar fetch → filesystem setup → DB insert,
   with on-failure disk cleanup.
 
-  A server starts from one of three sources:
+  A server starts from one of four sources:
 
     * `:blank` — an empty directory; Minecraft generates the world on first
       start, using any initial properties (seed, world type…).
@@ -13,6 +13,10 @@ defmodule Allay.Servers.Provisioner do
     * `{:import, import_id, selection}` — an uploaded archive staged by the
       import session, extracted through the same selection rules as an import
       into an existing server.
+    * `{:modpack, {:modrinth, project_id, version_id} | {:upload, import_id}}`
+      — a modpack. Its download can run to hundreds of megabytes, so the row
+      is inserted at once in the `installing` state and
+      `Allay.Servers.ModpackInstall` installs it in the background.
 
   Whatever the source, `server.properties` ends with the initial properties,
   the new port and Allay's RCON credentials, and a Vanilla server gets the
@@ -37,6 +41,8 @@ defmodule Allay.Servers.Provisioner do
   alias Allay.Servers.Import.Session
   alias Allay.Servers.InitialProperties
   alias Allay.Servers.JavaGate
+  alias Allay.Servers.ModpackInstall
+  alias Allay.Servers.Modpacks
   alias Allay.Servers.Server
   alias Allay.Servers.WorldLayout
 
@@ -63,7 +69,13 @@ defmodule Allay.Servers.Provisioner do
   configured data directory (tests).
   """
   def provision(%Scope{} = scope, attrs, opts \\ []) do
-    {source, attrs} = Map.pop(attrs, :source, :blank)
+    case Map.pop(attrs, :source, :blank) do
+      {{:modpack, pack_source}, attrs} -> provision_modpack(attrs, pack_source, opts)
+      {source, attrs} -> provision_from(scope, source, attrs, opts)
+    end
+  end
+
+  defp provision_from(scope, source, attrs, opts) do
     {property_attrs, attrs} = Map.pop(attrs, :properties, %{})
     changeset = Server.create_changeset(%Server{}, attrs)
 
@@ -88,6 +100,73 @@ defmodule Allay.Servers.Provisioner do
         properties: properties
       })
       |> discard_import_session(seed, opts)
+    end
+  end
+
+  # Inserts the row and its directory now; ModpackInstall fills the directory.
+  # An uploaded pack moves out of its expiring import session first, so a
+  # failed install can be retried from it.
+  defp provision_modpack(attrs, pack_source, opts) do
+    {start_after_install?, attrs} = Map.pop(attrs, :start_after_install, false)
+    {_properties, attrs} = Map.pop(attrs, :properties, %{})
+
+    with {:ok, pack} <- Modpacks.resolve(pack_source, opts),
+         changeset = Server.create_changeset(%Server{}, modpack_attrs(attrs, pack)),
+         {:ok, _} <- validate(changeset),
+         {:ok, major} <- JavaGate.assert_available(pack.loader, pack.minecraft_version),
+         data_dir = data_dir(opts),
+         {:ok, server} <- insert_installing(changeset, major, data_dir, pack) do
+      {:ok, _task} =
+        ModpackInstall.start(server,
+          data_dir: data_dir,
+          start_after_install: start_after_install?
+        )
+
+      {:ok, server}
+    end
+  end
+
+  defp modpack_attrs(attrs, pack) do
+    Map.merge(attrs, %{
+      type: pack.loader,
+      version: pack.minecraft_version,
+      loader_version: pack.loader_version,
+      install_state: "installing",
+      modpack: pack.metadata
+    })
+  end
+
+  defp insert_installing(changeset, major, data_dir, pack) do
+    id = Ecto.UUID.generate()
+    directory = Path.join([data_dir, "servers", id])
+    port = Map.fetch!(changeset.changes, :port)
+    rcon = %{port: port + @rcon_port_offset, password: rcon_password()}
+
+    with :ok <- File.mkdir_p(directory),
+         :ok <- keep_uploaded_pack(pack, id, data_dir) do
+      case insert(changeset, id, major, directory, rcon) do
+        {:ok, server} ->
+          {:ok, server}
+
+        error ->
+          File.rm(ModpackInstall.pack_path(id, data_dir))
+          error
+      end
+    else
+      {:error, reason} ->
+        File.rm_rf(directory)
+        {:error, {:provision_failed, "Could not prepare the server: #{inspect(reason)}"}}
+    end
+  end
+
+  defp keep_uploaded_pack(%{upload_path: nil}, _id, _data_dir), do: :ok
+
+  defp keep_uploaded_pack(%{upload_path: upload_path, import_id: import_id}, id, data_dir) do
+    destination = ModpackInstall.pack_path(id, data_dir)
+
+    with :ok <- File.mkdir_p(Path.dirname(destination)),
+         :ok <- File.cp(upload_path, destination) do
+      Session.delete(import_id, data_dir: data_dir)
     end
   end
 
@@ -212,24 +291,37 @@ defmodule Allay.Servers.Provisioner do
     end
   end
 
-  # Builds on the extracted server.properties when there is one, so a restored
-  # server keeps its settings; the initial properties, the port and the RCON
-  # credentials always win.
   defp write_filesystem(directory, plan, rcon) do
     File.cp!(plan.jar_path, Path.join(directory, "server.jar"))
+    write_server_files(directory, plan.port, rcon, plan.properties)
+  end
+
+  @doc """
+  Accepts the EULA in `directory` and writes `server.properties` with
+  `properties`, the game port and Allay's RCON credentials. It builds on a
+  `server.properties` already there (from a backup, an archive or a
+  modpack), so the source's settings survive; these values always win.
+  """
+  @spec write_server_files(
+          Path.t(),
+          pos_integer(),
+          %{port: pos_integer(), password: String.t()},
+          map()
+        ) :: :ok
+  def write_server_files(directory, port, rcon, properties) do
     File.write!(Path.join(directory, "eula.txt"), "eula=true\n")
 
     properties_path = Path.join(directory, "server.properties")
     existing = if File.exists?(properties_path), do: File.read!(properties_path), else: ""
 
-    properties =
-      plan.properties
+    content =
+      properties
       |> Enum.sort()
       |> Enum.reduce(existing, fn {key, value}, raw -> Properties.put_key(raw, key, value) end)
-      |> Properties.put_key("server-port", to_string(plan.port))
+      |> Properties.put_key("server-port", to_string(port))
       |> Properties.put_rcon(rcon.port, rcon.password)
 
-    File.write!(properties_path, properties)
+    File.write!(properties_path, content)
   end
 
   defp fit_world_layout(directory, "vanilla"), do: WorldLayout.to_vanilla(directory)

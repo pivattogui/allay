@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/icon'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useServers } from '@/hooks/useServers'
 import { hasPlugins, matchServerPath, type ServerSection, serverPath } from '@/lib/serverRoutes'
+import { type ServerDisplayState, serverDisplayState } from '@/lib/serverState'
 import { cn } from '@/lib/utils'
 import type { Server as ServerRecord } from '@/types/server'
 import { AccountMenu } from './AccountMenu'
@@ -113,17 +114,8 @@ function GlobalNav({ pathname, servers, isCollapsed, onNavigate }: GlobalNavProp
               key={server.id}
               to={serverPath(server.id)}
               label={server.name}
-              leading={<StateMark state={server.status.state} className={isCollapsed ? undefined : 'ml-1'} />}
-              trailing={
-                <span
-                  className={cn(
-                    'font-mono text-12',
-                    server.status.state === 'crashed' ? 'text-bad' : 'text-faint group-hover/nav:text-muted',
-                  )}
-                >
-                  {server.status.state}
-                </span>
-              }
+              leading={<StateMark state={serverDisplayState(server)} className={isCollapsed ? undefined : 'ml-1'} />}
+              trailing={<SidebarStateWord state={serverDisplayState(server)} />}
               isCollapsed={isCollapsed}
               onNavigate={onNavigate}
             />
@@ -141,6 +133,21 @@ function GlobalNav({ pathname, servers, isCollapsed, onNavigate }: GlobalNavProp
         />
       </div>
     </>
+  )
+}
+
+const failedStates: ServerDisplayState[] = ['crashed', 'install-failed']
+
+function SidebarStateWord({ state }: { state: ServerDisplayState }) {
+  return (
+    <span
+      className={cn(
+        'font-mono text-12',
+        failedStates.includes(state) ? 'text-bad' : 'text-faint group-hover/nav:text-muted',
+      )}
+    >
+      {state === 'install-failed' ? 'failed' : state}
+    </span>
   )
 }
 

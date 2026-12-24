@@ -35,11 +35,27 @@ defmodule AllayWeb.ServerController do
            |> Map.put(:properties, ServerParams.to_initial_properties(params)),
          opts = [confirm_downgrade: params["confirmDowngrade"] == true],
          {:ok, server} <- Servers.create_server(scope, attrs, opts) do
+      # A modpack server exists at once but installs in the background.
+      status = if server.install_state == "installing", do: :accepted, else: :created
+
       conn
-      |> put_status(:created)
+      |> put_status(status)
       |> render(:show, server: server, status: Runtime.status(server.id))
     end
   end
+
+  def retry_install(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, server} <- not_found_as_server(Servers.retry_install(scope, id)) do
+      conn
+      |> put_status(:accepted)
+      |> render(:show, server: server, status: Runtime.status(server.id))
+    end
+  end
+
+  defp not_found_as_server({:error, :not_found}), do: {:error, :server_not_found}
+  defp not_found_as_server(result), do: result
 
   def update(conn, %{"id" => id} = params) do
     scope = conn.assigns.current_scope

@@ -1,7 +1,8 @@
 defmodule Allay.Servers.Boot do
   @moduledoc """
-  Boot-time runtime warmup: discovers installed Java runtimes, then starts
-  every server flagged `auto_start` (legacy parity). Runs as a temporary Task
+  Boot-time runtime warmup: discovers installed Java runtimes, marks modpack
+  installs that a restart interrupted as failed, then starts every server
+  flagged `auto_start` (legacy parity). Runs as a temporary Task
   in the supervision tree AFTER `Runtime.Supervisor` and `JavaRegistry`.
 
   Per-server failures are logged and skipped — one broken server must never
@@ -47,6 +48,7 @@ defmodule Allay.Servers.Boot do
   @spec run(keyword()) :: :ok
   def run(opts \\ []) do
     JavaRegistry.discover()
+    fail_interrupted_installs()
 
     auto_start_servers()
     |> Enum.each(&start_one(&1, opts))
@@ -67,6 +69,22 @@ defmodule Allay.Servers.Boot do
       )
 
       []
+  end
+
+  # Install tasks do not survive a restart, so a row still `installing` has no
+  # task behind it. Marking it failed lets the user retry it.
+  defp fail_interrupted_installs do
+    query = from s in Server, where: s.install_state == "installing"
+
+    message =
+      "Allay restarted while the modpack was installing. Try the installation again."
+
+    {count, _rows} =
+      Repo.update_all(query, set: [install_state: "failed", install_error: message])
+
+    if count > 0, do: Logger.warning("Marked #{count} interrupted modpack install(s) as failed")
+  rescue
+    e -> Logger.error("Could not check for interrupted installs: #{Exception.message(e)}")
   end
 
   defp start_one(%Server{} = server, opts) do

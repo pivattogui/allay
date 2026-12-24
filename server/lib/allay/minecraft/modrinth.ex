@@ -28,14 +28,20 @@ defmodule Allay.Minecraft.Modrinth do
     )
   end
 
-  @doc "Lists a project's versions that support any of `loaders` and `game_versions`."
+  @doc """
+  Lists a project's versions that support any of `loaders` and, unless the
+  list is empty, any of `game_versions`.
+  """
   def project_versions(project_id, loaders, game_versions) do
-    get("/project/#{path_segment(project_id)}/version",
-      loaders: Jason.encode!(loaders),
-      game_versions: Jason.encode!(game_versions),
-      include_changelog: false
-    )
+    params =
+      [loaders: Jason.encode!(loaders), include_changelog: false] ++
+        if(game_versions == [], do: [], else: [game_versions: Jason.encode!(game_versions)])
+
+    get("/project/#{path_segment(project_id)}/version", params)
   end
+
+  @doc "Fetches one project by id or slug."
+  def project(project_id), do: get("/project/#{path_segment(project_id)}")
 
   @doc "Fetches one version by id."
   def version(version_id), do: get("/version/#{path_segment(version_id)}")

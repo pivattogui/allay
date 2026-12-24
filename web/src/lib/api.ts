@@ -1,3 +1,4 @@
+import type { ModpackSearchPage, ModpackUpload, ModpackVersion } from '../types/modpack'
 import type { PluginChangeResult, PluginInstallResult, PluginList, PluginSearchPage } from '../types/plugin'
 import type { Backup, Server, SourceBackup } from '../types/server'
 import { currentAuthToken, backendFetch as fetch } from './backend'
@@ -138,6 +139,8 @@ export type ServerSource =
   | { kind: 'blank' }
   | { kind: 'backup'; backupId: string }
   | { kind: 'import'; importId: string; selection: ImportSelection }
+  | { kind: 'modpack'; projectId: string; versionId: string }
+  | { kind: 'modpack-upload'; importId: string }
 
 /** server.properties values set before the first start; omitted keys keep Minecraft's defaults. */
 export interface InitialProperties {
@@ -157,8 +160,9 @@ export interface InitialProperties {
 
 export interface CreateServerData {
   name: string
-  type: string
-  version: string
+  /** Omitted for a modpack, whose loader and Minecraft version decide them. */
+  type?: string
+  version?: string
   port: number
   ramMinMb: number
   ramMaxMb: number
@@ -166,6 +170,8 @@ export interface CreateServerData {
   source?: ServerSource
   properties?: InitialProperties
   confirmDowngrade?: boolean
+  /** A modpack server starts on its own once its install finishes. */
+  startAfterInstall?: boolean
 }
 
 export async function createServer(data: CreateServerData): Promise<Server> {
@@ -347,12 +353,17 @@ export function analyzeImportForNewServer(file: File, onProgress?: (percent: num
   return uploadArchiveForAnalysis('/api/imports/analyze', file, onProgress)
 }
 
+/** Stages a .mrpack that a new server will be created from, and reads what it holds. */
+export function uploadModpack(file: File, onProgress?: (percent: number) => void): Promise<ModpackUpload> {
+  return uploadArchiveForAnalysis<ModpackUpload>('/api/modpacks/upload', file, onProgress)
+}
+
 // XHR rather than fetch: only XHR reports upload progress.
-function uploadArchiveForAnalysis(
+function uploadArchiveForAnalysis<TAnalysis = ImportAnalysis>(
   url: string,
   file: File,
   onProgress?: (percent: number) => void,
-): Promise<ImportAnalysis> {
+): Promise<TAnalysis> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
 
@@ -463,6 +474,23 @@ export async function updateRawProperties(serverId: string, content: string): Pr
     throw new Error(data.error || 'Failed to save server.properties')
   }
   return res.json()
+}
+
+// Modpacks
+export async function searchModpacks(query: string, offset: number): Promise<ModpackSearchPage> {
+  const params = new URLSearchParams({ query, offset: String(offset) })
+  return (await api.get<ModpackSearchPage>(`/modpacks/search?${params}`)).data
+}
+
+export async function fetchModpackVersions(projectId: string): Promise<ModpackVersion[]> {
+  const { data } = await api.get<{ versions: ModpackVersion[] }>(`/modpacks/${encodeURIComponent(projectId)}/versions`)
+  return data.versions
+}
+
+/** Installs a failed modpack server again; the server comes back installing. */
+export async function retryInstall(serverId: string): Promise<Server> {
+  const { data } = await api.post<{ server: Server }>(`/servers/${serverId}/install`)
+  return data.server
 }
 
 // Plugins (Paper servers)
