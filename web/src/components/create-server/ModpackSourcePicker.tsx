@@ -266,11 +266,11 @@ function UploadPicker({ selection, onSelectionChange, disabled }: UploadPickerPr
   const send = async (file: File) => {
     setUpload({ fileName: file.name, progress: 0 })
     try {
-      const result = await uploadModpack.mutateAsync({
+      const stagedPack = await uploadModpack.mutateAsync({
         file,
         onProgress: (progress) => setUpload({ fileName: file.name, progress }),
       })
-      onSelectionChange({ kind: 'upload', upload: result, fileName: file.name })
+      onSelectionChange({ kind: 'upload', upload: stagedPack, fileName: file.name })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Upload failed')
     } finally {
