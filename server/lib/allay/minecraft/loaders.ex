@@ -16,7 +16,7 @@ defmodule Allay.Minecraft.Loaders do
   """
 
   alias Allay.Minecraft.JarCache
-  alias Allay.Minecraft.UserAgent
+  alias Allay.Minecraft.Request
 
   @fabric_meta "https://meta.fabricmc.net/v2"
   @forge_maven "https://maven.minecraftforge.net"
@@ -51,8 +51,7 @@ defmodule Allay.Minecraft.Loaders do
   `loader_version` for `mc_version` into `directory`. Forge and NeoForge run
   their installer with `java_bin`.
 
-  `opts`: `:data_dir` (installer cache), `:on_output` (called with each line
-  the installer prints) and `:installer_timeout_ms`.
+  `opts`: `:data_dir` (installer cache) and `:installer_timeout_ms`.
   """
   @spec install(loader(), String.t(), String.t(), Path.t(), String.t() | nil, keyword()) ::
           :ok | {:error, String.t()}
@@ -142,7 +141,7 @@ defmodule Allay.Minecraft.Loaders do
   defp fetch_installer(loader, artifact, opts) do
     url = installer_url(artifact)
 
-    with {:ok, sha1_file} <- get_text(url <> ".sha1") do
+    with {:ok, sha1_file} <- Request.get(url <> ".sha1", decode_body: false) do
       JarCache.fetch(
         "#{loader}-installer",
         artifact.version,
@@ -174,31 +173,22 @@ defmodule Allay.Minecraft.Loaders do
         nil -> nil
       end
 
-    deadline = System.monotonic_time(:millisecond) + installer_timeout(opts)
-
-    await_installer(
-      port,
-      os_pid,
-      deadline,
-      Keyword.get(opts, :on_output, fn _line -> :ok end),
-      []
-    )
+    timeout_ms = Keyword.get(opts, :installer_timeout_ms, @installer_timeout_ms)
+    await_installer(port, os_pid, System.monotonic_time(:millisecond) + timeout_ms, [])
   rescue
     error in ErlangError ->
       {:error, "Could not run #{java_bin}: #{Exception.message(error)}"}
   end
 
-  defp await_installer(port, os_pid, deadline, on_output, tail) do
+  defp await_installer(port, os_pid, deadline, tail) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
       {^port, {:data, {:eol, line}}} ->
-        on_output.(line)
-        tail = Enum.take([line | tail], @output_tail_lines)
-        await_installer(port, os_pid, deadline, on_output, tail)
+        await_installer(port, os_pid, deadline, Enum.take([line | tail], @output_tail_lines))
 
       {^port, {:data, {:noeol, _partial}}} ->
-        await_installer(port, os_pid, deadline, on_output, tail)
+        await_installer(port, os_pid, deadline, tail)
 
       {^port, {:exit_status, 0}} ->
         :ok
@@ -213,11 +203,6 @@ defmodule Allay.Minecraft.Loaders do
   end
 
   defp output(tail), do: tail |> Enum.reverse() |> Enum.join("\n")
-
-  defp installer_timeout(opts) do
-    Keyword.get(opts, :installer_timeout_ms) ||
-      Application.get_env(:allay, :loader_installer_timeout_ms, @installer_timeout_ms)
-  end
 
   # The installer logs to "<its file name>.log" in the directory it ran in.
   defp remove_installer_log(installer, directory) do
@@ -254,7 +239,10 @@ defmodule Allay.Minecraft.Loaders do
   # ── Fabric ─────────────────────────────────────────────────────────────────
 
   defp fabric_installer_version do
-    with {:ok, installers} <- get_json("#{@fabric_meta}/versions/installer") do
+    with {:ok, installers} <-
+           Request.get("#{@fabric_meta}/versions/installer",
+             headers: [{"accept", "application/json"}]
+           ) do
       case Enum.find(installers, & &1["stable"]) do
         %{"version" => version} -> {:ok, version}
         nil -> {:error, "Fabric Meta lists no stable installer"}
@@ -271,27 +259,6 @@ defmodule Allay.Minecraft.Loaders do
     case File.cp(source, destination) do
       :ok -> :ok
       {:error, reason} -> {:error, "Could not copy #{source}: #{:file.format_error(reason)}"}
-    end
-  end
-
-  # ── HTTP ───────────────────────────────────────────────────────────────────
-
-  defp get_json(url), do: get(url, [{"accept", "application/json"}], true)
-  defp get_text(url), do: get(url, [], false)
-
-  defp get(url, headers, decode_body?) do
-    request =
-      Req.new(
-        url: url,
-        headers: [{"user-agent", UserAgent.value()} | headers],
-        decode_body: decode_body?
-      )
-      |> Req.merge(Application.get_env(:allay, :minecraft_req_options, []))
-
-    case Req.get(request) do
-      {:ok, %{status: 200, body: body}} -> {:ok, body}
-      {:ok, %{status: status}} -> {:error, "Request to #{url} failed with status #{status}"}
-      {:error, exception} -> {:error, "Request to #{url} failed: #{Exception.message(exception)}"}
     end
   end
 end

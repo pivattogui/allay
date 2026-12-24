@@ -65,7 +65,7 @@ defmodule AllayWeb.ModpackControllerTest do
         })
       end)
 
-      assert %{"hits" => [%{"projectId" => "pack", "loaders" => ["neoforge"]}], "total" => 1} =
+      assert %{"hits" => [%{"projectId" => "pack", "loaders" => ["neoforge"]}]} =
                conn |> get("/api/modpacks/search", %{query: ""}) |> json_response(200)
 
       assert_received {:search, params}

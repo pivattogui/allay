@@ -28,7 +28,6 @@ defmodule Allay.Servers.Plugins do
   # Paper runs plugins written for Bukkit and Spigot as well as its own API.
   # Purpur- and Folia-only plugins rely on APIs Paper does not have.
   @loaders ~w(paper spigot bukkit)
-  @search_page_size 20
   @active_states [:starting, :running]
 
   @doc """
@@ -55,15 +54,18 @@ defmodule Allay.Servers.Plugins do
   Searches Modrinth for plugins that run on the server's Paper version. An
   empty query lists the most downloaded ones.
   """
-  def search(%Scope{} = scope, server_id, query, offset) do
-    with {:ok, server} <- fetch_paper_server(scope, server_id),
-         {:ok, body} <- search_catalog(query, server.version, offset) do
-      {:ok,
-       %{
-         hits: Enum.map(body["hits"], &search_hit/1),
-         total: body["total_hits"],
-         offset: body["offset"]
-       }}
+  def search(%Scope{} = scope, server_id, query) do
+    with {:ok, server} <- fetch_paper_server(scope, server_id) do
+      facets = [
+        ["project_type:plugin"],
+        Enum.map(@loaders, &"categories:#{&1}"),
+        ["versions:#{server.version}"]
+      ]
+
+      case Modrinth.search(query, facets) do
+        {:ok, hits} -> {:ok, Enum.map(hits, &search_hit/1)}
+        {:error, reason} -> {:error, {:catalog_unavailable, reason}}
+      end
     end
   end
 
@@ -75,10 +77,9 @@ defmodule Allay.Servers.Plugins do
   def install(%Scope{} = scope, server_id, project_id) do
     OperationLock.run(server_id, :plugins, fn ->
       with {:ok, server} <- fetch_paper_server(scope, server_id),
-           {:ok, jars} <- installed_jars(server),
-           {:ok, jars_by_project} <- jars_by_project(jars),
+           {:ok, identified} <- identified_jars(server),
            {:ok, root} <- compatible_version(project_id, server.version),
-           {:ok, filenames} <- install_with_dependencies(server, root, jars_by_project, true) do
+           {:ok, filenames} <- install_with_dependencies(server, root, identified, true) do
         {:ok, %{installed: filenames, needs_restart: active?(server.id)}}
       end
     end)
@@ -93,11 +94,9 @@ defmodule Allay.Servers.Plugins do
     OperationLock.run(server_id, :plugins, fn ->
       with {:ok, server} <- fetch_paper_server(scope, server_id),
            {:ok, jar} <- fetch_jar(server, filename),
-           {:ok, latest} <- newer_version_for(with_digest(jar), server.version),
-           {:ok, jars} <- installed_jars(server),
-           {:ok, jars_by_project} <- jars_by_project(jars),
-           {:ok, filenames} <-
-             install_with_dependencies(server, latest, jars_by_project, jar.enabled) do
+           {:ok, identified} <- identified_jars(server),
+           {:ok, latest} <- newer_version_for(jar, identified, server.version),
+           {:ok, filenames} <- install_with_dependencies(server, latest, identified, jar.enabled) do
         {:ok, %{installed: filenames, needs_restart: active?(server.id)}}
       end
     end)
@@ -153,7 +152,7 @@ defmodule Allay.Servers.Plugins do
     for name <- names,
         path = Path.join(plugins_dir, name),
         {:ok, %File.Stat{type: :regular, size: size}} <- [File.lstat(path)] do
-      name |> jar(path, size) |> with_digest()
+      name |> jar(path, size) |> Map.put(:sha512, FileDigest.sha512(path))
     end
   end
 
@@ -173,8 +172,6 @@ defmodule Allay.Servers.Plugins do
   defp jar(filename, path, size) do
     %{filename: filename, path: path, size: size, enabled: String.ends_with?(filename, ".jar")}
   end
-
-  defp with_digest(jar), do: Map.put(jar, :sha512, FileDigest.hex(jar.path, :sha512))
 
   defp plugin_filename?(filename) when is_binary(filename) do
     not String.contains?(filename, ["/", "\\", <<0>>]) and
@@ -213,17 +210,10 @@ defmodule Allay.Servers.Plugins do
 
   @empty_catalog %{current: %{}, latest: %{}, projects: %{}}
 
-  defp identify([], _game_version), do: {@empty_catalog, true}
-
   defp identify(jars, game_version) do
-    with {:ok, current} <- Modrinth.versions_from_hashes(Enum.map(jars, & &1.sha512), "sha512"),
+    with {:ok, current} <- Modrinth.versions_from_hashes(Enum.map(jars, & &1.sha512)),
          {:ok, latest} <-
-           Modrinth.latest_versions_from_hashes(
-             Map.keys(current),
-             "sha512",
-             @loaders,
-             [game_version]
-           ),
+           Modrinth.latest_versions_from_hashes(Map.keys(current), @loaders, [game_version]),
          {:ok, projects} <- current |> project_ids() |> Modrinth.projects() do
       {%{current: current, latest: latest, projects: Map.new(projects, &{&1["id"], &1})}, true}
     else
@@ -244,7 +234,7 @@ defmodule Allay.Servers.Plugins do
       filename: jar.filename,
       enabled: jar.enabled,
       size_bytes: jar.size,
-      name: (project && project["title"]) || descriptor.name || base_name(jar.filename),
+      name: descriptor.name || (project && project["title"]) || base_name(jar.filename),
       version: descriptor.version || (current && current["version_number"]),
       project: project && project_summary(project),
       update: current && newer(current, catalog.latest[jar.sha512])
@@ -264,23 +254,35 @@ defmodule Allay.Servers.Plugins do
     }
   end
 
-  defp newer_version_for(jar, game_version) do
-    with {:ok, current} <- catalog_version(jar),
-         {:ok, latest_by_hash} <-
-           Modrinth.latest_versions_from_hashes([jar.sha512], "sha512", @loaders, [game_version]) do
-      latest = latest_by_hash[jar.sha512]
-      if newer(current, latest), do: {:ok, latest}, else: {:error, :plugin_up_to_date}
-    else
-      {:error, :plugin_not_in_catalog} = error -> error
-      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
+  # The installed jars Modrinth knows, each with the version it is.
+  defp identified_jars(server) do
+    with {:ok, jars} <- installed_jars(server) do
+      case Modrinth.versions_from_hashes(Enum.map(jars, & &1.sha512)) do
+        {:ok, versions} ->
+          {:ok,
+           for(jar <- jars, version = versions[jar.sha512], do: Map.put(jar, :version, version))}
+
+        {:error, reason} ->
+          {:error, {:catalog_unavailable, reason}}
+      end
     end
   end
 
-  defp catalog_version(jar) do
-    case Modrinth.versions_from_hashes([jar.sha512], "sha512") do
-      {:ok, %{} = versions} when is_map_key(versions, jar.sha512) -> {:ok, versions[jar.sha512]}
-      {:ok, _unknown} -> {:error, :plugin_not_in_catalog}
-      {:error, _reason} = error -> error
+  defp newer_version_for(jar, identified, game_version) do
+    case Enum.find(identified, &(&1.filename == jar.filename)) do
+      nil -> {:error, :plugin_not_in_catalog}
+      current -> newest_after(current, game_version)
+    end
+  end
+
+  defp newest_after(%{sha512: sha512, version: version}, game_version) do
+    case Modrinth.latest_versions_from_hashes([sha512], @loaders, [game_version]) do
+      {:ok, latest_by_hash} ->
+        latest = latest_by_hash[sha512]
+        if newer(version, latest), do: {:ok, latest}, else: {:error, :plugin_up_to_date}
+
+      {:error, reason} ->
+        {:error, {:catalog_unavailable, reason}}
     end
   end
 
@@ -304,23 +306,6 @@ defmodule Allay.Servers.Plugins do
 
   # ── Catalogue ──────────────────────────────────────────────────────────────
 
-  defp search_catalog(query, game_version, offset) do
-    facets = [
-      ["project_type:plugin"],
-      Enum.map(@loaders, &"categories:#{&1}"),
-      ["versions:#{game_version}"]
-    ]
-
-    # Without a query, relevance ranks arbitrarily; popularity is the useful
-    # default for browsing.
-    index = if String.trim(query) == "", do: "downloads", else: "relevance"
-
-    case Modrinth.search(query, facets, index: index, limit: @search_page_size, offset: offset) do
-      {:ok, body} -> {:ok, body}
-      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
-    end
-  end
-
   defp search_hit(hit) do
     %{
       project_id: hit["project_id"],
@@ -333,25 +318,12 @@ defmodule Allay.Servers.Plugins do
     }
   end
 
-  defp jars_by_project(jars) do
-    case Modrinth.versions_from_hashes(Enum.map(jars, & &1.sha512), "sha512") do
-      {:ok, versions} ->
-        {:ok,
-         jars
-         |> Enum.filter(&Map.has_key?(versions, &1.sha512))
-         |> Enum.group_by(&versions[&1.sha512]["project_id"])}
-
-      {:error, reason} ->
-        {:error, {:catalog_unavailable, catalog_error(reason)}}
-    end
-  end
-
   defp compatible_version(project_id, game_version) do
     case Modrinth.project_versions(project_id, @loaders, [game_version]) do
       {:ok, [_ | _] = versions} -> {:ok, preferred_version(versions)}
       {:ok, []} -> {:error, {:no_compatible_version, project_id}}
       {:error, :not_found} -> {:error, :plugin_project_not_found}
-      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
+      {:error, reason} -> {:error, {:catalog_unavailable, reason}}
     end
   end
 
@@ -419,43 +391,50 @@ defmodule Allay.Servers.Plugins do
       {:error, {:no_compatible_version, _project_id}} when is_binary(pinned_version_id) ->
         pinned_version(pinned_version_id)
 
-      result ->
-        result
+      resolved ->
+        resolved
     end
   end
 
   defp pinned_version(version_id) do
     case Modrinth.version(version_id) do
       {:ok, version} -> {:ok, version}
-      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
+      {:error, reason} -> {:error, {:catalog_unavailable, reason}}
     end
   end
 
   # The requested project lands enabled or disabled as asked; the projects it
   # requires always land enabled, since it cannot load without them.
-  defp install_with_dependencies(server, root, jars_by_project, root_enabled?) do
-    with {:ok, [root | dependencies]} <-
-           plan_install(root, server.version, Map.keys(jars_by_project)) do
+  defp install_with_dependencies(server, root, identified, root_enabled?) do
+    installed_project_ids = Enum.map(identified, & &1.version["project_id"])
+
+    with {:ok, [root | dependencies]} <- plan_install(root, server.version, installed_project_ids) do
       planned = [{root, root_enabled?} | Enum.map(dependencies, &{&1, true})]
-      install_planned(server, planned, jars_by_project)
+      install_planned(server, planned, identified)
     end
   end
 
-  defp install_planned(server, planned, jars_by_project) do
+  defp install_planned(server, planned, identified) do
     Enum.reduce_while(planned, {:ok, []}, fn {version, enabled?}, {:ok, installed} ->
-      case install_version(server, version, enabled?, jars_by_project) do
+      case install_version(server, version, enabled?, identified) do
         {:ok, filename} -> {:cont, {:ok, installed ++ [filename]}}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  # Jars of the same project are replaced once the new one is in place.
-  defp install_version(server, version, enabled?, jars_by_project) do
-    with {:ok, file} <- primary_file(version),
-         target = target_filename(file["filename"], enabled?),
-         :ok <- download(server, file, target) do
-      for jar <- Map.get(jars_by_project, version["project_id"], []), jar.filename != target do
+  defp install_version(server, version, enabled?, identified) do
+    case Modrinth.primary_file(version) do
+      nil -> {:error, {:download_failed, "#{version["version_number"]} has no file"}}
+      file -> install_file(server, file, version["project_id"], enabled?, identified)
+    end
+  end
+
+  defp install_file(server, file, project_id, enabled?, identified) do
+    target = target_filename(file["filename"], enabled?)
+
+    with :ok <- download(server, file, target) do
+      for jar <- identified, jar.version["project_id"] == project_id, jar.filename != target do
         File.rm(jar.path)
       end
 
@@ -463,30 +442,16 @@ defmodule Allay.Servers.Plugins do
     end
   end
 
-  defp primary_file(%{"files" => [_ | _] = files}) do
-    {:ok, Enum.find(files, hd(files), & &1["primary"])}
-  end
-
-  defp primary_file(_version), do: {:error, {:download_failed, "The version has no files"}}
-
   defp download(server, file, target) do
     with true <- plugin_filename?(target),
          {:ok, destination, _relative} <-
            PathSandbox.resolve(server.directory, Path.join(@plugins_dir, target)),
-         {:ok, digest} <- published_digest(file),
-         :ok <- Download.fetch_verified(file["url"], destination, digest) do
+         :ok <- Download.fetch_verified(file["url"], destination, file["hashes"]["sha512"]) do
       :ok
     else
       false -> {:error, :invalid_plugin_filename}
       {:error, :invalid_path} -> {:error, :invalid_plugin_filename}
-      {:error, message} when is_binary(message) -> {:error, {:download_failed, message}}
+      {:error, message} -> {:error, {:download_failed, message}}
     end
   end
-
-  defp published_digest(%{"hashes" => %{"sha512" => sha512}}), do: {:ok, {:sha512, sha512}}
-  defp published_digest(%{"hashes" => %{"sha1" => sha1}}), do: {:ok, {:sha1, sha1}}
-  defp published_digest(_file), do: {:error, "The file has no published hash"}
-
-  defp catalog_error(:not_found), do: "Modrinth answered with status 404"
-  defp catalog_error(message) when is_binary(message), do: message
 end

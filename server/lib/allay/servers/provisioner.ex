@@ -111,7 +111,10 @@ defmodule Allay.Servers.Provisioner do
     {_properties, attrs} = Map.pop(attrs, :properties, %{})
 
     with {:ok, pack} <- Modpacks.resolve(pack_source, opts),
-         changeset = Server.create_changeset(%Server{}, modpack_attrs(attrs, pack)),
+         changeset =
+           %Server{}
+           |> Server.create_changeset(modpack_attrs(attrs, pack))
+           |> Ecto.Changeset.put_change(:loader_version, pack.loader_version),
          {:ok, _} <- validate(changeset),
          {:ok, major} <- JavaGate.assert_available(pack.loader, pack.minecraft_version),
          data_dir = data_dir(opts),
@@ -130,7 +133,6 @@ defmodule Allay.Servers.Provisioner do
     Map.merge(attrs, %{
       type: pack.loader,
       version: pack.minecraft_version,
-      loader_version: pack.loader_version,
       install_state: "installing",
       modpack: pack.metadata
     })

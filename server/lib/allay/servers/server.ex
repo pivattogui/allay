@@ -43,7 +43,7 @@ defmodule Allay.Servers.Server do
   @install_states ~w(installing failed)
   @valid_types ~w(vanilla paper) ++ @loader_types
 
-  @doc "Server types that run a mod loader on top of Minecraft and need a `loader_version`."
+  @doc "Server types that run a mod loader on top of Minecraft."
   def loader_types, do: @loader_types
 
   @doc """
@@ -56,7 +56,6 @@ defmodule Allay.Servers.Server do
       :name,
       :type,
       :version,
-      :loader_version,
       :port,
       :ram_min_mb,
       :ram_max_mb,
@@ -70,7 +69,6 @@ defmodule Allay.Servers.Server do
     |> validate_inclusion(:type, @valid_types)
     |> validate_length(:version, min: 1)
     |> validate_inclusion(:install_state, @install_states)
-    |> validate_loader_version()
     |> validate_number(:port, greater_than_or_equal_to: 1, less_than_or_equal_to: 65_535)
     |> validate_port_range()
     |> validate_number(:ram_min_mb, greater_than_or_equal_to: 512, less_than_or_equal_to: 32_768)
@@ -121,16 +119,6 @@ defmodule Allay.Servers.Server do
     |> validate_number(:restart_limit, greater_than_or_equal_to: 0, less_than_or_equal_to: 10)
     |> validate_ram_order_with_existing(server)
     |> validate_restart_schedule()
-  end
-
-  # A modpack from Modrinth names its loader version only inside the pack,
-  # which is read once the install starts.
-  defp validate_loader_version(changeset) do
-    installed? = is_nil(get_field(changeset, :install_state))
-
-    if installed? and get_field(changeset, :type) in @loader_types,
-      do: validate_required(changeset, [:loader_version]),
-      else: changeset
   end
 
   # Cron-validates restart_schedule (delta 1): legacy stored arbitrary strings

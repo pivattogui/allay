@@ -65,9 +65,9 @@ defmodule AllayWeb.ServerPluginControllerTest do
   end
 
   test "search answers camelCase hits", %{conn: conn, server: server} do
-    assert %{"hits" => [%{"projectId" => "lp", "title" => "LuckPerms"}], "total" => 1} =
+    assert %{"hits" => [%{"projectId" => "lp", "title" => "LuckPerms"}]} =
              conn
-             |> get("/api/servers/#{server.id}/plugins/search", %{query: "luck", offset: "x"})
+             |> get("/api/servers/#{server.id}/plugins/search", %{query: "luck"})
              |> json_response(200)
   end
 

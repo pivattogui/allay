@@ -146,22 +146,17 @@ defmodule Allay.Minecraft.LoadersTest do
       assert message =~ "libraries/net/minecraftforge/forge/1.20.1-47.2.0/unix_args.txt"
     end
 
-    test "passes every output line on and kills an installer that runs too long", ctx do
+    test "kills an installer that runs too long", ctx do
       stub_maven("""
       echo "Processor: binarypatcher"
       sleep 5
       """)
 
-      test_pid = self()
-
       assert {:error, message} =
-               install("neoforge", "1.21.1", "21.1.268", ctx,
-                 installer_timeout_ms: 300,
-                 on_output: &send(test_pid, {:output, &1})
-               )
+               install("neoforge", "1.21.1", "21.1.268", ctx, installer_timeout_ms: 300)
 
       assert message =~ "did not finish in time"
-      assert_received {:output, "Processor: binarypatcher"}
+      assert message =~ "Processor: binarypatcher"
     end
 
     test "refuses an installer that does not match the published sha1", ctx do

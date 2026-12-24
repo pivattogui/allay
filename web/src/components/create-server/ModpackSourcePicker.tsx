@@ -118,8 +118,8 @@ function ModrinthPicker({ selection, onSelectionChange, disabled }: ModrinthPick
 function ModpackSearch({ onChoose, disabled }: { onChoose: (pack: ModpackSearchHit) => void; disabled?: boolean }) {
   const [query, setQuery] = useState('')
   const settledQuery = useDebouncedValue(query.trim(), SEARCH_DELAY_MS)
-  const search = useModpackSearch(settledQuery, true)
-  const hits = search.data?.pages.flatMap((page) => page.hits) ?? []
+  const search = useModpackSearch(settledQuery)
+  const hits = search.data ?? []
 
   return (
     <div className="flex flex-col gap-3">
@@ -175,13 +175,6 @@ function ModpackSearch({ onChoose, disabled }: { onChoose: (pack: ModpackSearchH
               </li>
             ))}
           </ul>
-        )}
-        {search.hasNextPage && (
-          <div className="flex justify-center border-t border-border py-2">
-            <Button variant="ghost" onClick={() => search.fetchNextPage()} isLoading={search.isFetchingNextPage}>
-              Show more
-            </Button>
-          </div>
         )}
       </div>
     </div>

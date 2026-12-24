@@ -12,12 +12,8 @@ defmodule AllayWeb.ModpackController do
     scope = conn.assigns.current_scope
     query = Map.get(params, "query", "")
 
-    with {:ok, results} <- Servers.search_modpacks(scope, query, parse_offset(params["offset"])) do
-      json(conn, %{
-        hits: Enum.map(results.hits, &hit/1),
-        total: results.total,
-        offset: results.offset
-      })
+    with {:ok, hits} <- Servers.search_modpacks(scope, query) do
+      json(conn, %{hits: Enum.map(hits, &hit/1)})
     end
   end
 
@@ -84,15 +80,6 @@ defmodule AllayWeb.ModpackController do
         error
     end
   end
-
-  defp parse_offset(value) when is_binary(value) do
-    case Integer.parse(value) do
-      {offset, ""} when offset >= 0 -> offset
-      _invalid -> 0
-    end
-  end
-
-  defp parse_offset(_value), do: 0
 
   defp hit(hit) do
     %{

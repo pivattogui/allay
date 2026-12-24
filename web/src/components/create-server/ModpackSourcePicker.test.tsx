@@ -31,13 +31,7 @@ const release: ModpackVersion = {
 const beta: ModpackVersion = { ...release, id: 'v2', versionNumber: '1.7-beta', versionType: 'beta' }
 
 vi.mock('@/hooks/useModpacks', () => ({
-  useModpackSearch: () => ({
-    data: { pages: [{ hits: [cobblemon], total: 1, offset: 0 }] },
-    isPending: false,
-    isError: false,
-    isFetching: false,
-    hasNextPage: false,
-  }),
+  useModpackSearch: () => ({ data: [cobblemon], isPending: false, isError: false, isFetching: false }),
   useModpackVersions: (projectId: string | null) => ({
     data: projectId ? [beta, release] : undefined,
     isLoading: false,

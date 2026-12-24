@@ -1,18 +1,12 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchModpackVersions, retryInstall, searchModpacks, uploadModpack } from '../lib/api'
 import { modpackKeys, serverKeys } from '../lib/queryKeys'
 
-/** Modrinth modpacks a dedicated server can run, a page at a time. */
-export function useModpackSearch(query: string, enabled: boolean) {
-  return useInfiniteQuery({
+/** Modrinth modpacks a dedicated server can run: the first page for `query`. */
+export function useModpackSearch(query: string) {
+  return useQuery({
     queryKey: modpackKeys.search(query),
-    queryFn: ({ pageParam }) => searchModpacks(query, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage) => {
-      const nextOffset = lastPage.offset + lastPage.hits.length
-      return lastPage.hits.length > 0 && nextOffset < lastPage.total ? nextOffset : undefined
-    },
-    enabled,
+    queryFn: () => searchModpacks(query),
   })
 }
 

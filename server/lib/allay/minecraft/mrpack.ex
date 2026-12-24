@@ -4,9 +4,9 @@ defmodule Allay.Minecraft.Mrpack do
   https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack).
 
   A pack is a zip holding `modrinth.index.json`, which names the Minecraft
-  and loader versions and lists files to download with their sha1/sha512
-  and the side they run on, plus `overrides/` and `server-overrides/`
-  folders copied over the server, in that order.
+  and loader versions and lists files to download with their sha512 and the
+  side they run on, plus `overrides/` and `server-overrides/` folders copied
+  over the server, in that order.
 
   Everything a pack could use to write outside the server directory or to
   make Allay fetch from an arbitrary host is rejected before anything is
@@ -28,7 +28,7 @@ defmodule Allay.Minecraft.Mrpack do
   @type server_file :: %{
           path: String.t(),
           url: String.t(),
-          digest: {:sha512 | :sha1, String.t()},
+          sha512: String.t(),
           size: non_neg_integer() | nil
         }
 
@@ -161,8 +161,8 @@ defmodule Allay.Minecraft.Mrpack do
 
     with :ok <- check_path(path),
          {:ok, url} <- allowed_download(path, downloads),
-         {:ok, digest} <- published_digest(path, hashes) do
-      {:ok, %{path: path, url: url, digest: digest, size: file["fileSize"]}}
+         {:ok, sha512} <- published_sha512(path, hashes) do
+      {:ok, %{path: path, url: url, sha512: sha512, size: file["fileSize"]}}
     end
   end
 
@@ -197,11 +197,9 @@ defmodule Allay.Minecraft.Mrpack do
 
   defp allowed_url?(_url), do: false
 
-  defp published_digest(_path, %{"sha512" => sha512}) when is_binary(sha512),
-    do: {:ok, {:sha512, sha512}}
-
-  defp published_digest(_path, %{"sha1" => sha1}) when is_binary(sha1), do: {:ok, {:sha1, sha1}}
-  defp published_digest(path, _hashes), do: {:error, "#{path} has no sha1 or sha512"}
+  # The format requires a sha512 for every file.
+  defp published_sha512(_path, %{"sha512" => sha512}) when is_binary(sha512), do: {:ok, sha512}
+  defp published_sha512(path, _hashes), do: {:error, "#{path} has no sha512"}
 
   # ── Overrides ──────────────────────────────────────────────────────────────
 

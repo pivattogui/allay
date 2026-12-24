@@ -100,7 +100,7 @@ defmodule Allay.Servers.ModpackInstall do
            {:ok, file} <- primary_file(version),
            :ok <-
              report(server, :downloading, "Downloading the modpack (#{megabytes(file["size"])})"),
-           :ok <- Download.fetch_verified(file["url"], path, {:sha512, file["hashes"]["sha512"]}) do
+           :ok <- Download.fetch_verified(file["url"], path, file["hashes"]["sha512"]) do
         {:ok, path}
       end
     end
@@ -169,7 +169,7 @@ defmodule Allay.Servers.ModpackInstall do
   defp download_file(directory, file) do
     case PathSandbox.resolve(directory, file.path) do
       {:ok, destination, _relative} ->
-        Download.fetch_verified(file.url, destination, file.digest)
+        Download.fetch_verified(file.url, destination, file.sha512)
 
       {:error, :invalid_path} ->
         {:error, "The modpack lists a file outside the server folder: #{file.path}"}
@@ -186,8 +186,7 @@ defmodule Allay.Servers.ModpackInstall do
       pack.loader_version,
       server.directory,
       java_bin,
-      data_dir: data_dir,
-      on_output: &report(server, :loader, &1)
+      data_dir: data_dir
     )
   end
 

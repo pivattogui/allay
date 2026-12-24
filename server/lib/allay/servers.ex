@@ -110,7 +110,7 @@ defmodule Allay.Servers do
   def install_progress(id), do: InstallProgress.get(id)
 
   @doc "Searches Modrinth for modpacks a dedicated server can run."
-  def search_modpacks(%Scope{}, query, offset), do: Modpacks.search(query, offset)
+  def search_modpacks(%Scope{}, query), do: Modpacks.search(query)
 
   @doc "Lists a Modrinth modpack's versions on a loader Allay installs."
   def modpack_versions(%Scope{}, project_id), do: Modpacks.versions(project_id)
@@ -197,8 +197,8 @@ defmodule Allay.Servers do
   def list_plugins(%Scope{} = scope, server_id), do: Plugins.list(scope, server_id)
 
   @doc "Searches Modrinth for plugins that run on a Paper server's version."
-  def search_plugins(%Scope{} = scope, server_id, query, offset) do
-    Plugins.search(scope, server_id, query, offset)
+  def search_plugins(%Scope{} = scope, server_id, query) do
+    Plugins.search(scope, server_id, query)
   end
 
   @doc "Installs a Modrinth project, and the projects it requires, into a Paper server."

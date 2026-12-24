@@ -32,49 +32,14 @@ interface VersionSectionProps {
 }
 
 export function VersionSection({ serverId, config, isRunning }: VersionSectionProps) {
-  const isModded = isModLoaderType(config.type)
-  const [selectedType, setSelectedType] = useState<'vanilla' | 'paper'>(config.type === 'paper' ? 'paper' : 'vanilla')
-  const [selectedVersion, setSelectedVersion] = useState(config.version)
   const [selectedJava, setSelectedJava] = useState(config.javaPath || '')
-  const [showMigrationDialog, setShowMigrationDialog] = useState(false)
-  const [isDowngradeAcknowledged, setIsDowngradeAcknowledged] = useState(false)
   const { toast } = useToast()
 
   const { data: javaVersions = [], isLoading: loadingJava } = useJavaVersions()
   const refreshJava = useRefreshJavaVersions()
-  // A modded server has no migration to offer, so it lists no versions.
-  const {
-    data: versions = [],
-    isLoading: loadingVersions,
-    isError: versionsError,
-  } = useMinecraftVersions(isModded ? '' : selectedType)
-  const migrate = useVersionMigration(serverId)
   const updateConfig = useUpdateServerConfig(serverId)
 
-  const hasVersionChange = selectedType !== config.type || selectedVersion !== config.version
   const hasJavaChange = selectedJava !== (config.javaPath || '')
-  const isDowngradeSelected = isDowngrade(config.version, selectedVersion)
-
-  const handleMigrate = async () => {
-    try {
-      const result = await migrate.mutateAsync({
-        type: selectedType,
-        version: selectedVersion,
-        confirmDowngrade: isDowngradeSelected && isDowngradeAcknowledged,
-      })
-      toast({
-        title: 'Migration successful',
-        description: `Backup created: ${result.backupId}`,
-      })
-      setShowMigrationDialog(false)
-    } catch (error) {
-      toast({
-        title: 'Migration failed',
-        description: error instanceof Error ? error.message : undefined,
-        variant: 'destructive',
-      })
-    }
-  }
 
   const handleSaveJava = async () => {
     try {
@@ -89,7 +54,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
 
   return (
     <div className="flex flex-col gap-10">
-      {isModded ? (
+      {isModLoaderType(config.type) ? (
         <SettingsGroup
           title="Server Version"
           description="The loader and Minecraft version its modpack was built for. Its mods only load on these, so the server keeps them."
@@ -108,91 +73,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
           </dl>
         </SettingsGroup>
       ) : (
-        <SettingsGroup
-          title="Change Server Version"
-          description={
-            <>
-              Currently{' '}
-              <span className="font-mono text-text-2">
-                {formatServerType(config.type)} {config.version}
-              </span>
-              . A backup is created before the switch.
-            </>
-          }
-        >
-          {isRunning && (
-            <p className="flex items-center gap-2 rounded-card border border-border bg-raised px-4 py-3 text-13 text-text">
-              <Icon glyph={TriangleAlert} className="text-text-2" />
-              Server must be stopped before migrating to a new version
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-            <Field label="Server Type" htmlFor="migration-type">
-              <Select
-                value={selectedType}
-                onValueChange={(v) => {
-                  setSelectedType(v as 'vanilla' | 'paper')
-                  setSelectedVersion('')
-                }}
-                disabled={isRunning}
-              >
-                <SelectTrigger id="migration-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="vanilla">Vanilla</SelectItem>
-                  <SelectItem value="paper">Paper</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field label="Version" htmlFor="migration-version">
-              <Select
-                value={selectedVersion}
-                onValueChange={setSelectedVersion}
-                disabled={isRunning || loadingVersions}
-              >
-                <SelectTrigger id="migration-version" isMono>
-                  <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
-                </SelectTrigger>
-                <SelectContent>
-                  {loadingVersions ? (
-                    <SelectItem value="_loading" disabled>
-                      Loading versions...
-                    </SelectItem>
-                  ) : versionsError ? (
-                    <SelectItem value="_error" disabled>
-                      Failed to load versions
-                    </SelectItem>
-                  ) : versions.length === 0 ? (
-                    <SelectItem value="_empty" disabled>
-                      No versions available
-                    </SelectItem>
-                  ) : (
-                    versions.slice(0, 20).map((v) => (
-                      <SelectItem key={v} value={v} isMono>
-                        {v}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-
-          <div>
-            <Button
-              variant="primary"
-              size="lg"
-              icon={ArrowRightLeft}
-              onClick={() => setShowMigrationDialog(true)}
-              disabled={!hasVersionChange || !selectedVersion || isRunning}
-            >
-              Migrate Version
-            </Button>
-          </div>
-        </SettingsGroup>
+        <VersionMigration serverId={serverId} type={config.type} version={config.version} isRunning={isRunning} />
       )}
 
       <SettingsGroup title="Java Runtime" description="Select a detected Java version or enter a custom path">
@@ -242,6 +123,134 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
           </Button>
         </div>
       </SettingsGroup>
+    </div>
+  )
+}
+
+interface VersionMigrationProps {
+  serverId: string
+  type: 'vanilla' | 'paper'
+  version: string
+  isRunning: boolean
+}
+
+function VersionMigration({ serverId, type, version, isRunning }: VersionMigrationProps) {
+  const [selectedType, setSelectedType] = useState(type)
+  const [selectedVersion, setSelectedVersion] = useState(version)
+  const [showMigrationDialog, setShowMigrationDialog] = useState(false)
+  const [isDowngradeAcknowledged, setIsDowngradeAcknowledged] = useState(false)
+  const { toast } = useToast()
+
+  const { data: versions = [], isLoading: loadingVersions, isError: versionsError } = useMinecraftVersions(selectedType)
+  const migrate = useVersionMigration(serverId)
+
+  const hasVersionChange = selectedType !== type || selectedVersion !== version
+  const isDowngradeSelected = isDowngrade(version, selectedVersion)
+
+  const handleMigrate = async () => {
+    try {
+      const result = await migrate.mutateAsync({
+        type: selectedType,
+        version: selectedVersion,
+        confirmDowngrade: isDowngradeSelected && isDowngradeAcknowledged,
+      })
+      toast({
+        title: 'Migration successful',
+        description: `Backup created: ${result.backupId}`,
+      })
+      setShowMigrationDialog(false)
+    } catch (error) {
+      toast({
+        title: 'Migration failed',
+        description: error instanceof Error ? error.message : undefined,
+        variant: 'destructive',
+      })
+    }
+  }
+
+  return (
+    <>
+      <SettingsGroup
+        title="Change Server Version"
+        description={
+          <>
+            Currently{' '}
+            <span className="font-mono text-text-2">
+              {formatServerType(type)} {version}
+            </span>
+            . A backup is created before the switch.
+          </>
+        }
+      >
+        {isRunning && (
+          <p className="flex items-center gap-2 rounded-card border border-border bg-raised px-4 py-3 text-13 text-text">
+            <Icon glyph={TriangleAlert} className="text-text-2" />
+            Server must be stopped before migrating to a new version
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          <Field label="Server Type" htmlFor="migration-type">
+            <Select
+              value={selectedType}
+              onValueChange={(v) => {
+                setSelectedType(v as 'vanilla' | 'paper')
+                setSelectedVersion('')
+              }}
+              disabled={isRunning}
+            >
+              <SelectTrigger id="migration-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="vanilla">Vanilla</SelectItem>
+                <SelectItem value="paper">Paper</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Field label="Version" htmlFor="migration-version">
+            <Select value={selectedVersion} onValueChange={setSelectedVersion} disabled={isRunning || loadingVersions}>
+              <SelectTrigger id="migration-version" isMono>
+                <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
+              </SelectTrigger>
+              <SelectContent>
+                {loadingVersions ? (
+                  <SelectItem value="_loading" disabled>
+                    Loading versions...
+                  </SelectItem>
+                ) : versionsError ? (
+                  <SelectItem value="_error" disabled>
+                    Failed to load versions
+                  </SelectItem>
+                ) : versions.length === 0 ? (
+                  <SelectItem value="_empty" disabled>
+                    No versions available
+                  </SelectItem>
+                ) : (
+                  versions.slice(0, 20).map((v) => (
+                    <SelectItem key={v} value={v} isMono>
+                      {v}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+
+        <div>
+          <Button
+            variant="primary"
+            size="lg"
+            icon={ArrowRightLeft}
+            onClick={() => setShowMigrationDialog(true)}
+            disabled={!hasVersionChange || !selectedVersion || isRunning}
+          >
+            Migrate Version
+          </Button>
+        </div>
+      </SettingsGroup>
 
       <Dialog
         open={showMigrationDialog}
@@ -263,7 +272,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
               <div className="flex flex-col gap-1">
                 <dt className="text-13 text-muted">From</dt>
                 <dd className="font-mono text-14 text-text">
-                  {formatServerType(config.type)} {config.version}
+                  {formatServerType(type)} {version}
                 </dd>
               </div>
               <div className="flex flex-col gap-1">
@@ -282,7 +291,7 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
             {isDowngradeSelected && (
               <>
                 <p className="rounded-card border border-bad-border bg-bad-soft px-4 py-3 text-13 text-text">
-                  {selectedVersion} is older than {config.version}. Opening a world in an older version can corrupt it
+                  {selectedVersion} is older than {version}. Opening a world in an older version can corrupt it
                   permanently. Restore the automatic backup if the server fails to load the world.
                 </p>
                 <div className="flex items-center gap-3">
@@ -315,6 +324,6 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

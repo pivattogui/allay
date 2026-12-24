@@ -65,7 +65,7 @@ defmodule Allay.Minecraft.MrpackTest do
       assert Enum.map(pack.files, & &1.path) ==
                ["mods/server-mod.jar", "mods/optional.jar", "config/no-env.toml"]
 
-      assert hd(pack.files).digest == {:sha512, "bb22"}
+      assert hd(pack.files).sha512 == "bb22"
       assert hd(pack.files).url == "https://cdn.modrinth.com/data/x/server-mod.jar"
     end
 
@@ -155,18 +155,13 @@ defmodule Allay.Minecraft.MrpackTest do
                dir |> write_mrpack(index(%{"files" => [allowed]})) |> Mrpack.read()
     end
 
-    test "falls back to sha1 and refuses a file without a hash", %{dir: dir} do
+    test "refuses a file without the sha512 the format requires", %{dir: dir} do
       sha1_only = pack_file("mods/x.jar", nil, %{"hashes" => %{"sha1" => "aa11"}})
 
-      assert {:ok, %{files: [%{digest: {:sha1, "aa11"}}]}} =
+      assert {:error, message} =
                dir |> write_mrpack(index(%{"files" => [sha1_only]})) |> Mrpack.read()
 
-      no_hash = pack_file("mods/x.jar", nil, %{"hashes" => %{}})
-
-      assert {:error, message} =
-               dir |> write_mrpack(index(%{"files" => [no_hash]})) |> Mrpack.read()
-
-      assert message =~ "no sha1 or sha512"
+      assert message =~ "no sha512"
     end
 
     test "a zip without an index or a file that is not a zip", %{dir: dir} do

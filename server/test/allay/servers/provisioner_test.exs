@@ -163,7 +163,7 @@ defmodule Allay.Servers.ProvisionerTest do
 
   describe "provision/3 failures" do
     test "a mod loader server only comes from a modpack", %{data_dir: data_dir} do
-      attrs = valid_attrs(%{type: "fabric", loader_version: "0.16.10"})
+      attrs = valid_attrs(%{type: "fabric"})
 
       assert {:error, :invalid_server_type} =
                Provisioner.provision(scope(), attrs, data_dir: data_dir)

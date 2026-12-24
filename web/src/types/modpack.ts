@@ -11,12 +11,6 @@ export interface ModpackSearchHit {
   loaders: ModLoader[]
 }
 
-export interface ModpackSearchPage {
-  hits: ModpackSearchHit[]
-  total: number
-  offset: number
-}
-
 export interface ModpackVersion {
   id: string
   name: string

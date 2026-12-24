@@ -21,7 +21,7 @@ interface PluginCatalogDialogProps {
   installedProjectIds: ReadonlySet<string>
   open: boolean
   onOpenChange: (open: boolean) => void
-  onInstalled: (result: PluginInstallResult) => void
+  onInstalled: (installation: PluginInstallResult) => void
 }
 
 export function PluginCatalogDialog({
@@ -38,14 +38,14 @@ export function PluginCatalogDialog({
   const installPlugin = useInstallPlugin(serverId)
   const [installingProjectId, setInstallingProjectId] = useState<string | null>(null)
 
-  const hits = search.data?.pages.flatMap((page) => page.hits) ?? []
+  const hits = search.data ?? []
 
   const install = async (hit: PluginSearchHit) => {
     setInstallingProjectId(hit.projectId)
     try {
-      const result = await installPlugin.mutateAsync(hit.projectId)
-      toast.success(installedMessage(hit.title, result.installed.length - 1))
-      onInstalled(result)
+      const installation = await installPlugin.mutateAsync(hit.projectId)
+      toast.success(installedMessage(hit.title, installation.installed.length - 1))
+      onInstalled(installation)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : `Could not install ${hit.title}`)
     } finally {
@@ -89,27 +89,18 @@ export function PluginCatalogDialog({
               No plugin for Paper {serverVersion} matches “{settledQuery}”.
             </p>
           ) : (
-            <>
-              <ul aria-label="Search results" className="flex flex-col">
-                {hits.map((hit) => (
-                  <CatalogResult
-                    key={hit.projectId}
-                    hit={hit}
-                    isInstalled={installedProjectIds.has(hit.projectId)}
-                    isInstalling={installingProjectId === hit.projectId}
-                    isInstallBlocked={installingProjectId !== null}
-                    onInstall={() => install(hit)}
-                  />
-                ))}
-              </ul>
-              {search.hasNextPage && (
-                <div className="flex justify-center pt-4">
-                  <Button variant="ghost" onClick={() => search.fetchNextPage()} isLoading={search.isFetchingNextPage}>
-                    Show more
-                  </Button>
-                </div>
-              )}
-            </>
+            <ul aria-label="Search results" className="flex flex-col">
+              {hits.map((hit) => (
+                <CatalogResult
+                  key={hit.projectId}
+                  hit={hit}
+                  isInstalled={installedProjectIds.has(hit.projectId)}
+                  isInstalling={installingProjectId === hit.projectId}
+                  isInstallBlocked={installingProjectId !== null}
+                  onInstall={() => install(hit)}
+                />
+              ))}
+            </ul>
           )}
         </div>
       </DialogContent>

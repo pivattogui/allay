@@ -341,34 +341,18 @@ defmodule AllayWeb.FallbackController do
   end
 
   def call(conn, {:error, {:no_compatible_version, project_id}}) do
-    conn
-    |> put_status(:conflict)
-    |> json(%{
-      error:
-        "No version of this plugin, or of one it requires, runs on this server's Paper version",
-      code: "NO_COMPATIBLE_VERSION",
-      details: %{projectId: project_id}
-    })
+    message =
+      "No version of this plugin, or of one it requires, runs on this server's Paper version"
+
+    error(conn, :conflict, message, "NO_COMPATIBLE_VERSION", %{projectId: project_id})
   end
 
-  def call(conn, {:error, {:catalog_unavailable, message}}) do
-    conn
-    |> put_status(:bad_gateway)
-    |> json(%{
-      error: "Modrinth could not be reached",
-      code: "CATALOG_UNAVAILABLE",
-      details: message
-    })
+  def call(conn, {:error, {:catalog_unavailable, reason}}) do
+    error(conn, :bad_gateway, "Modrinth could not be reached", "CATALOG_UNAVAILABLE", reason)
   end
 
   def call(conn, {:error, {:download_failed, message}}) do
-    conn
-    |> put_status(:bad_gateway)
-    |> json(%{
-      error: "Failed to download the plugin",
-      code: "PLUGIN_DOWNLOAD_FAILED",
-      details: message
-    })
+    error(conn, :bad_gateway, "Failed to download the plugin", "PLUGIN_DOWNLOAD_FAILED", message)
   end
 
   # ── Import errors ───────────────────────────────────────────────────────────
@@ -501,6 +485,12 @@ defmodule AllayWeb.FallbackController do
     conn
     |> put_status(status)
     |> json(%{error: message, code: code})
+  end
+
+  defp error(conn, status, message, code, details) do
+    conn
+    |> put_status(status)
+    |> json(%{error: message, code: code, details: details})
   end
 
   defp changeset_errors(changeset) do

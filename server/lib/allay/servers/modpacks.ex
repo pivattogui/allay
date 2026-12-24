@@ -15,7 +15,6 @@ defmodule Allay.Servers.Modpacks do
   alias Allay.Servers.Import.Session
 
   @loaders ~w(fabric forge neoforge)
-  @search_page_size 20
 
   @type pack :: %{
           loader: String.t(),
@@ -30,7 +29,7 @@ defmodule Allay.Servers.Modpacks do
   Searches Modrinth for modpacks on a supported loader that do not declare
   themselves client-only. An empty query lists the most downloaded ones.
   """
-  def search(query, offset) do
+  def search(query) do
     facets = [
       ["project_type:modpack"],
       Enum.map(@loaders, &"categories:#{&1}"),
@@ -38,19 +37,9 @@ defmodule Allay.Servers.Modpacks do
       ["environment!=singleplayer_only"]
     ]
 
-    index = if String.trim(query) == "", do: "downloads", else: "relevance"
-
-    case Modrinth.search(query, facets, index: index, limit: @search_page_size, offset: offset) do
-      {:ok, body} ->
-        {:ok,
-         %{
-           hits: Enum.map(body["hits"], &search_hit/1),
-           total: body["total_hits"],
-           offset: body["offset"]
-         }}
-
-      {:error, reason} ->
-        {:error, {:catalog_unavailable, catalog_error(reason)}}
+    case Modrinth.search(query, facets) do
+      {:ok, hits} -> {:ok, Enum.map(hits, &search_hit/1)}
+      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
     end
   end
 

@@ -36,21 +36,6 @@ defmodule Allay.Servers.ServerTest do
     end
   end
 
-  describe "create_changeset/2 — loader types" do
-    test "a mod loader needs its loader_version" do
-      refute Server.create_changeset(%Server{}, build(%{type: "neoforge"})).valid?
-
-      assert Server.create_changeset(
-               %Server{},
-               build(%{type: "neoforge", loader_version: "21.1.268"})
-             ).valid?
-    end
-
-    test "Vanilla and Paper need none" do
-      assert Server.create_changeset(%Server{}, build(%{type: "paper"})).valid?
-    end
-  end
-
   describe "create_changeset/2 — name" do
     test "required" do
       cs = Server.create_changeset(%Server{}, build(%{name: nil}))
