@@ -18,6 +18,11 @@ export const backupKeys = {
   completed: ['backups', 'completed'] as const,
 }
 
+export const modpackKeys = {
+  search: (query: string) => ['modpacks', 'search', query] as const,
+  versions: (projectId: string) => ['modpacks', projectId, 'versions'] as const,
+}
+
 export const systemKeys = {
   info: ['system', 'info'] as const,
 }

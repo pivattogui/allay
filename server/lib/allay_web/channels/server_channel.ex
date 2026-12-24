@@ -41,6 +41,9 @@ defmodule AllayWeb.ServerChannel do
 
     if metrics = Runtime.metrics(id), do: push(socket, "metrics", render_metrics(metrics))
 
+    if progress = Allay.Servers.install_progress(id),
+      do: push(socket, "install", render_install(progress))
+
     id
     |> Runtime.logs(@log_replay_count)
     |> Enum.each(fn line -> push(socket, "log", LogLine.render(line)) end)
@@ -62,6 +65,25 @@ defmodule AllayWeb.ServerChannel do
     push(socket, "status", ServerJSON.status(status))
     {:noreply, socket}
   end
+
+  def handle_info(%Event{type: :install, data: progress}, socket) do
+    push(socket, "install", render_install(progress))
+    {:noreply, socket}
+  end
+
+  defp render_install(progress) do
+    %{
+      state: to_string(progress.state),
+      phase: progress |> Map.get(:phase) |> phase_name(),
+      message: Map.get(progress, :message),
+      done: Map.get(progress, :done),
+      total: Map.get(progress, :total),
+      error: Map.get(progress, :error)
+    }
+  end
+
+  defp phase_name(nil), do: nil
+  defp phase_name(phase), do: to_string(phase)
 
   defp render_metrics(metrics) do
     %{

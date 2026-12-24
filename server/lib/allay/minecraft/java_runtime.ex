@@ -83,10 +83,31 @@ defmodule Allay.Minecraft.JavaRuntime do
   defp discover_executables(java_executables) do
     for java <- java_executables,
         is_binary(java),
-        major = probe(java, @probe_timeout_ms),
+        {major, installation_java} <- [probe_installation(java, @probe_timeout_ms)],
         is_integer(major),
         reduce: %{} do
-      acc -> Map.put_new(acc, major, java)
+      acc -> Map.put_new(acc, major, installation_java)
+    end
+  end
+
+  # A version manager's shim (asdf, jenv, mise) picks its Java from the
+  # directory it runs in, and servers run in their own directory, so a shim
+  # probed from here can start another major there. `java.home` names the
+  # installation that answered, and its own binary is what gets recorded.
+  defp probe_installation(java_bin, timeout_ms) do
+    case run_java(java_bin, ["-XshowSettings:properties", "-version"], timeout_ms) do
+      {:ok, output} -> {parse_java_major(output), installation_binary(output, java_bin)}
+      :error -> {nil, java_bin}
+    end
+  end
+
+  defp installation_binary(output, java_bin) do
+    with [_, java_home] <- Regex.run(~r/^\s*java\.home = (.+)$/m, output),
+         candidate = Path.join([String.trim(java_home), "bin", "java"]),
+         true <- File.regular?(candidate) do
+      candidate
+    else
+      _not_reported -> java_bin
     end
   end
 
@@ -134,20 +155,29 @@ defmodule Allay.Minecraft.JavaRuntime do
   end
 
   defp probe(java_bin, timeout_ms) do
+    case run_java(java_bin, ["-version"], timeout_ms) do
+      {:ok, output} -> parse_java_major(output)
+      :error -> nil
+    end
+  end
+
+  defp run_java(java_bin, args, timeout_ms) do
     if File.exists?(java_bin) do
       task =
         Task.async(fn ->
           try do
-            System.cmd(java_bin, ["-version"], stderr_to_stdout: true)
+            System.cmd(java_bin, args, stderr_to_stdout: true)
           rescue
             ErlangError -> :probe_failed
           end
         end)
 
       case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do
-        {:ok, {output, 0}} -> parse_java_major(output)
-        _other -> nil
+        {:ok, {output, 0}} -> {:ok, output}
+        _other -> :error
       end
+    else
+      :error
     end
   end
 

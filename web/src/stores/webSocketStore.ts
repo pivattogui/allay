@@ -2,6 +2,7 @@ import { type Channel as PhoenixChannel, Socket } from 'phoenix'
 import { create } from 'zustand'
 import { queryClient } from '../lib/queryClient'
 import { serverKeys } from '../lib/queryKeys'
+import type { InstallProgress } from '../types/modpack'
 import { useAuthStore } from './authStore'
 
 export interface LogEntry {
@@ -39,6 +40,8 @@ interface WebSocketState {
   isConnected: boolean
   currentSubscription: { serverId: string; channels: Channel[] } | null
   invalidationTimeoutId: ReturnType<typeof setTimeout> | null
+  /** The latest progress of each modpack install this client has heard about, by server id. */
+  installProgress: Record<string, InstallProgress>
 
   // Callbacks for consumers
   onLog: ((log: LogEntry) => void) | null
@@ -48,6 +51,8 @@ interface WebSocketState {
   // Actions
   subscribe: (serverId: string, channels: Channel[]) => void
   unsubscribe: () => void
+  /** Forgets a server's install progress, so a retried install starts from its first step. */
+  clearInstallProgress: (serverId: string) => void
   reset: () => void
   setCallbacks: (callbacks: {
     onLog?: (log: LogEntry) => void
@@ -94,6 +99,7 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
   isConnected: false,
   currentSubscription: null,
   invalidationTimeoutId: null,
+  installProgress: {},
   onLog: null,
   onMetrics: null,
   onStatus: null,
@@ -143,6 +149,16 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
       }
     })
 
+    channel.on('install', (progress: InstallProgress) => {
+      if (progress.state === 'installing') {
+        set({ installProgress: { ...get().installProgress, [serverId]: progress } })
+        return
+      }
+      // Ready or failed: the server row now says which, so refetch it. The last step stays
+      // until the row arrives; without it the panel would fall back to the first step meanwhile.
+      queryClient.invalidateQueries({ queryKey: serverKeys.all })
+    })
+
     channel.join().receive('ok', () => set({ isConnected: true }))
 
     set({ channel, currentSubscription: { serverId, channels } })
@@ -156,9 +172,14 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
     set({ channel: null, currentSubscription: null })
   },
 
+  clearInstallProgress: (serverId: string) => {
+    const { [serverId]: _cleared, ...others } = get().installProgress
+    set({ installProgress: others })
+  },
+
   reset: () => {
     get().unsubscribe()
     get().socket?.disconnect()
-    set({ socket: null, isConnected: false })
+    set({ socket: null, isConnected: false, installProgress: {} })
   },
 }))

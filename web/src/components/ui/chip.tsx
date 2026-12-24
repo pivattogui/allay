@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
+import type { ServerDisplayState } from '@/lib/serverState'
 import { cn } from '@/lib/utils'
-import type { ServerStatus } from '@/types/server'
 
 export type ChipTone = 'neutral' | 'pending' | 'ok' | 'bad'
 
@@ -32,7 +32,7 @@ export function Chip({ tone = 'neutral', className, children }: ChipProps) {
   )
 }
 
-type ServerState = ServerStatus['state']
+type ServerState = ServerDisplayState
 
 const stateTone: Record<ServerState, ChipTone> = {
   running: 'ok',
@@ -40,6 +40,8 @@ const stateTone: Record<ServerState, ChipTone> = {
   starting: 'pending',
   stopping: 'pending',
   stopped: 'neutral',
+  installing: 'pending',
+  'install-failed': 'bad',
 }
 
 const stateLabel: Record<ServerState, string> = {
@@ -48,6 +50,8 @@ const stateLabel: Record<ServerState, string> = {
   starting: 'Starting',
   stopping: 'Stopping',
   stopped: 'Stopped',
+  installing: 'Installing',
+  'install-failed': 'Install failed',
 }
 
 export function StateChip({ state, className }: { state: ServerState; className?: string }) {
@@ -65,6 +69,8 @@ const stateMarkStyle: Record<ServerState, string> = {
   starting: 'bg-muted animate-state-pulse',
   stopping: 'bg-muted animate-state-pulse',
   stopped: 'bg-border-strong',
+  installing: 'bg-muted animate-state-pulse',
+  'install-failed': 'bg-bad',
 }
 
 /** The 6px square beside a server name. Never shown without the state in words nearby. */

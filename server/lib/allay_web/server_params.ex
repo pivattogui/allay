@@ -19,7 +19,8 @@ defmodule AllayWeb.ServerParams do
     "javaPath" => :java_path,
     "restartLimit" => :restart_limit,
     "restartSchedule" => :restart_schedule,
-    "eulaAccepted" => :eula_accepted
+    "eulaAccepted" => :eula_accepted,
+    "startAfterInstall" => :start_after_install
   }
 
   @property_field_map %{
@@ -39,8 +40,8 @@ defmodule AllayWeb.ServerParams do
 
   @doc """
   Maps a create request's `source` to the provisioning source: `:blank` when
-  absent, `{:backup, id}` or `{:import, id, selection}`. Returns `:error` for
-  any other shape.
+  absent, `{:backup, id}`, `{:import, id, selection}` or `{:modpack, pack}`.
+  Returns `:error` for any other shape.
   """
   def to_source(%{"source" => %{"kind" => "backup", "backupId" => id}}) when is_binary(id),
     do: {:ok, {:backup, id}}
@@ -48,6 +49,16 @@ defmodule AllayWeb.ServerParams do
   def to_source(%{"source" => %{"kind" => "import", "importId" => id} = source})
       when is_binary(id),
       do: {:ok, {:import, id, Map.get(source, "selection", %{})}}
+
+  def to_source(%{
+        "source" => %{"kind" => "modpack", "projectId" => project_id, "versionId" => version_id}
+      })
+      when is_binary(project_id) and is_binary(version_id),
+      do: {:ok, {:modpack, {:modrinth, project_id, version_id}}}
+
+  def to_source(%{"source" => %{"kind" => "modpack-upload", "importId" => id}})
+      when is_binary(id),
+      do: {:ok, {:modpack, {:upload, id}}}
 
   def to_source(%{"source" => %{"kind" => "blank"}}), do: {:ok, :blank}
   def to_source(%{"source" => _other}), do: :error

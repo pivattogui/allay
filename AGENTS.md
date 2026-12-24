@@ -46,7 +46,7 @@ Underlying commands, when working inside one project:
 | `Allay.Runtime` | public API for node-local Minecraft runtime processes |
 | `Allay.Runtime.*` | per-server supervision tree, Java Port ownership, logs, and metrics |
 | `Allay.Backups` | backup persistence, archive, retention, and restore |
-| `Allay.Minecraft.*` | version APIs, JAR cache, properties, Java discovery, and RCON |
+| `Allay.Minecraft.*` | version APIs, JAR cache, mod loader installers, the Modrinth client, `.mrpack` reading, properties, Java discovery, and RCON |
 | `AllayWeb.*` | HTTP and Channel transport boundary only |
 
 The runtime receives a resolved `%Allay.Runtime.Spec{}` and must not read from Ecto directly. Server file and import use cases enter through `Allay.Servers`; their implementation modules remain behind that public context boundary.
@@ -74,7 +74,7 @@ Readiness is determined by an RCON handshake. Runtime events are broadcast throu
 
 - Ecto schemas persist users, tokens, servers, backup configurations, and backups.
 - Oban persists scheduled backup and restart jobs.
-- Application data is stored under `DATA_DIR` in `servers/`, `backups/`, `imports/`, and `jars/`.
+- Application data is stored under `DATA_DIR` in `servers/`, `backups/`, `imports/`, `jars/`, and `modpacks/`, which keeps a modpack's file until its install succeeds.
 - PostgreSQL is not included in application-level Minecraft backups.
 
 ## Authentication

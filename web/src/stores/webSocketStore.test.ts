@@ -45,6 +45,7 @@ describe('webSocketStore', () => {
       isConnected: false,
       currentSubscription: null,
       invalidationTimeoutId: null,
+      installProgress: {},
       onLog: null,
       onMetrics: null,
       onStatus: null,
@@ -84,6 +85,28 @@ describe('webSocketStore', () => {
 
     vi.advanceTimersByTime(500)
     expect(invalidateQueries).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['ready', 'failed'])('keeps the last install step after a %s event, and refetches the server', (state) => {
+    useWebSocketStore.getState().subscribe('srv-1', ['status'])
+    const progress = { state: 'installing', phase: 'files', message: 'm', done: 2, total: 9, error: null }
+
+    channelHandlers.get('install')?.(progress)
+    expect(useWebSocketStore.getState().installProgress).toEqual({ 'srv-1': progress })
+    expect(invalidateQueries).not.toHaveBeenCalled()
+
+    channelHandlers.get('install')?.({ state, phase: null, message: null, done: null, total: null, error: null })
+    expect(useWebSocketStore.getState().installProgress).toEqual({ 'srv-1': progress })
+    expect(invalidateQueries).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets one server install progress', () => {
+    const progress = { state: 'installing', phase: 'files', message: null, done: 2, total: 9, error: null } as const
+    useWebSocketStore.setState({ installProgress: { 'srv-1': progress, 'srv-2': progress } })
+
+    useWebSocketStore.getState().clearInstallProgress('srv-1')
+
+    expect(useWebSocketStore.getState().installProgress).toEqual({ 'srv-2': progress })
   })
 
   it('leaves the channel on unsubscribe', () => {

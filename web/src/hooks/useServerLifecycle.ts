@@ -16,15 +16,19 @@ export function useServerLifecycle(server: Server) {
 
   const state = server.status.state
   const isTransitioning = state === 'starting' || state === 'stopping'
+  // The install holds the server until it ends; a failed one can only be retried or deleted.
+  const isInstalling = server.install?.state === 'installing'
+  const isInstalled = !server.install
 
   return {
     pendingAction,
     isRunning: state === 'running',
     isTransitioning,
-    canStart: state === 'stopped' || state === 'crashed',
+    isInstalling,
+    canStart: isInstalled && (state === 'stopped' || state === 'crashed'),
     /** A Java process exists that a kill could end. */
     canKill: state !== 'stopped' && state !== 'crashed',
-    canDelete: state === 'stopped' || state === 'crashed',
+    canDelete: !isInstalling && (state === 'stopped' || state === 'crashed'),
     start: () => startServer.mutate(server.id, { onError: errorToast }),
     stop: () => stopServer.mutate(server.id, { onError: errorToast }),
     restart: () => restartServer.mutate(server.id, { onError: errorToast }),

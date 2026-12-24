@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
-interface PluginIconProps {
+interface ModrinthIconProps {
   iconUrl: string | null | undefined
   size?: 'md' | 'lg'
 }
 
-/** A Modrinth project icon, or a neutral tile for jars without one. Decorative: the name sits beside it. */
-export function PluginIcon({ iconUrl, size = 'md' }: PluginIconProps) {
+/** A Modrinth project icon, or a neutral tile when there is none. Decorative: the name sits beside it. */
+export function ModrinthIcon({ iconUrl, size = 'md' }: ModrinthIconProps) {
   const [hasFailed, setHasFailed] = useState(false)
   const box = size === 'lg' ? 'size-10' : 'size-8'
 

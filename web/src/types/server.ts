@@ -16,7 +16,25 @@ export interface Server {
   port: number
   ramMinMb: number
   ramMaxMb: number
+  /** Present while a modpack installs and after its install failed; null once ready. */
+  install?: ServerInstall | null
+  /** The modpack the server was created from. */
+  modpack?: ServerModpack | null
   status: ServerStatus
+}
+
+export interface ServerInstall {
+  state: 'installing' | 'failed'
+  error: string | null
+}
+
+export interface ServerModpack {
+  source: 'modrinth' | 'upload'
+  name: string | null
+  versionNumber: string | null
+  projectId: string | null
+  slug: string | null
+  iconUrl: string | null
 }
 
 export interface ServerMetrics {

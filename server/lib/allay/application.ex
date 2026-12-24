@@ -19,6 +19,8 @@ defmodule Allay.Application do
       {Oban, Application.fetch_env!(:allay, Oban)},
       {Phoenix.PubSub, name: Allay.PubSub},
       Allay.Servers.JavaRegistry,
+      Allay.Servers.InstallProgress,
+      {Task.Supervisor, name: Allay.Servers.InstallSupervisor},
       Allay.Runtime.Supervisor,
       Allay.Servers.Boot,
       # Start to serve requests, typically the last entry

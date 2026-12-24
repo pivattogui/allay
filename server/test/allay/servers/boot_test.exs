@@ -55,6 +55,19 @@ defmodule Allay.Servers.BootTest do
     assert %{state: :stopped, pid: nil} = Runtime.status(manual.id)
   end
 
+  test "an install a restart interrupted is marked failed, so it can be retried" do
+    server =
+      %{directory: System.tmp_dir!(), rcon_port: System.unique_integer([:positive])}
+      |> server_fixture()
+      |> Ecto.Changeset.change(install_state: "installing")
+      |> Allay.Repo.update!()
+
+    assert :ok = Boot.run([])
+
+    assert %{install_state: "failed", install_error: error} = Allay.Repo.reload!(server)
+    assert error =~ "restarted while the modpack was installing"
+  end
+
   test "a per-server failure does not crash the boot run" do
     # auto_start row with a missing java_path resolution and no registry entry:
     # build_spec fails typed; Boot must log and continue.

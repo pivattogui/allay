@@ -2,6 +2,7 @@ import { Search } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ErrorState } from '@/components/shared/ErrorState'
+import { ModrinthIcon } from '@/components/shared/ModrinthIcon'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,7 +12,6 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useInstallPlugin, usePluginSearch } from '@/hooks/usePlugins'
 import { formatCompactNumber } from '@/lib/format'
 import type { PluginInstallResult, PluginSearchHit } from '@/types/plugin'
-import { PluginIcon } from './PluginIcon'
 
 const SEARCH_DELAY_MS = 300
 
@@ -124,7 +124,7 @@ interface CatalogResultProps {
 function CatalogResult({ hit, isInstalled, isInstalling, isInstallBlocked, onInstall }: CatalogResultProps) {
   return (
     <li className="flex items-start gap-3 border-b border-border py-3.5 last:border-b-0">
-      <PluginIcon iconUrl={hit.iconUrl} size="lg" />
+      <ModrinthIcon iconUrl={hit.iconUrl} size="lg" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex min-w-0 items-baseline gap-2">
           <a

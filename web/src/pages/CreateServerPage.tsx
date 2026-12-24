@@ -6,6 +6,7 @@ import { AdvancedSettings } from '@/components/create-server/AdvancedSettings'
 import { type ArchivePreset, ArchiveSourcePicker } from '@/components/create-server/ArchiveSourcePicker'
 import { BackupSourcePicker } from '@/components/create-server/BackupSourcePicker'
 import { GameplayFields } from '@/components/create-server/GameplayFields'
+import { type ModpackSelection, ModpackSourcePicker } from '@/components/create-server/ModpackSourcePicker'
 import { WorldGenerationFields } from '@/components/create-server/WorldGenerationFields'
 import { Page, PageHeader, pageGutter } from '@/components/layout/Page'
 import { Button } from '@/components/ui/button'
@@ -40,7 +41,8 @@ interface ServerType {
   name: string
 }
 
-type SourceKind = ServerSource['kind']
+// One card for both modpack sources; the picker chooses Modrinth or an upload.
+type SourceKind = 'blank' | 'backup' | 'import' | 'modpack'
 
 interface ArchiveUpload {
   fileName: string | null
@@ -58,7 +60,14 @@ const sourceOptions: { value: SourceKind; title: string; description: string }[]
   { value: 'blank', title: 'New world', description: 'Generated on the first start' },
   { value: 'backup', title: 'From a backup', description: 'Restore an Allay backup' },
   { value: 'import', title: 'Upload an archive', description: 'A .zip or .tar.gz from another host' },
+  { value: 'modpack', title: 'Modpack', description: 'From Modrinth or a .mrpack file' },
 ]
+
+const DEFAULT_RAM_MIN_MB = 1024
+const DEFAULT_RAM_MAX_MB = 2048
+// Suggested once a modpack is chosen: a modded server needs more memory than the Vanilla and Paper defaults.
+const MODPACK_RAM_MIN_MB = 2048
+const MODPACK_RAM_MAX_MB = 6144
 
 const NAME_MAX_LENGTH = 50
 const EMPTY_UPLOAD: ArchiveUpload = { fileName: null, progress: null, analysis: null }
@@ -73,13 +82,14 @@ export function CreateServerPage() {
   const [type, setType] = useState('')
   const [pickedVersion, setPickedVersion] = useState('')
   const [port, setPort] = useState('25565')
-  const [ramMin, setRamMin] = useState('1024')
-  const [ramMax, setRamMax] = useState('2048')
+  const [ramMin, setRamMin] = useState(String(DEFAULT_RAM_MIN_MB))
+  const [ramMax, setRamMax] = useState(String(DEFAULT_RAM_MAX_MB))
 
   const [sourceKind, setSourceKind] = useState<SourceKind>('blank')
   const [sourceBackup, setSourceBackup] = useState<SourceBackup | null>(null)
   const [archiveUpload, setArchiveUpload] = useState<ArchiveUpload>(EMPTY_UPLOAD)
   const [archivePreset, setArchivePreset] = useState<ArchivePreset>('all-except-jars')
+  const [modpackSelection, setModpackSelection] = useState<ModpackSelection | null>(null)
 
   const [worldGeneration, setWorldGeneration] = useState(DEFAULT_WORLD_GENERATION)
   const [gameplay, setGameplay] = useState<GameplaySettings>(() => defaultGameplay(''))
@@ -103,6 +113,7 @@ export function CreateServerPage() {
 
   const loading = createServerMutation.isPending
   const isUploading = archiveUpload.progress !== null
+  const isModpack = sourceKind === 'modpack'
 
   const { data: availableVersions = [], isLoading: loadingVersions } = useMinecraftVersions(type)
   const version = pickedVersion || availableVersions[0] || ''
@@ -145,6 +156,18 @@ export function CreateServerPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Upload failed')
       setArchiveUpload(EMPTY_UPLOAD)
+    }
+  }
+
+  const selectModpack = (selection: ModpackSelection | null) => {
+    setModpackSelection(selection)
+    if (!selection) return
+    const packName = selection.kind === 'modrinth' ? selection.pack.title : selection.upload.name
+    if (!name.trim() && packName) setName(packName.slice(0, NAME_MAX_LENGTH))
+    const isRamUntouched = ramMin === String(DEFAULT_RAM_MIN_MB) && ramMax === String(DEFAULT_RAM_MAX_MB)
+    if (isRamUntouched) {
+      setRamMin(String(Math.min(MODPACK_RAM_MIN_MB, ramLimit)))
+      setRamMax(String(Math.min(MODPACK_RAM_MAX_MB, ramLimit)))
     }
   }
 
@@ -210,6 +233,12 @@ export function CreateServerPage() {
   }, [])
 
   const buildSource = (): ServerSource | string => {
+    if (sourceKind === 'modpack') {
+      if (!modpackSelection) return 'Choose a modpack, or upload a .mrpack'
+      return modpackSelection.kind === 'modrinth'
+        ? { kind: 'modpack', projectId: modpackSelection.pack.projectId, versionId: modpackSelection.version.id }
+        : { kind: 'modpack-upload', importId: modpackSelection.upload.importId }
+    }
     if (sourceKind === 'backup') {
       return sourceBackup ? { kind: 'backup', backupId: sourceBackup.id } : 'Select the backup to start from'
     }
@@ -238,7 +267,7 @@ export function CreateServerPage() {
       return
     }
 
-    if (!version) {
+    if (!isModpack && !version) {
       toast.error('Please select a version')
       return
     }
@@ -283,6 +312,22 @@ export function CreateServerPage() {
     }
 
     try {
+      if (isModpack) {
+        // The pack decides the software and version; the server installs it in the background.
+        const created = await createServerMutation.mutateAsync({
+          name: name.trim(),
+          port: portNum,
+          ramMinMb: ramMinNum,
+          ramMaxMb: ramMaxNum,
+          eulaAccepted: isEulaAccepted,
+          source,
+          startAfterInstall: shouldStartAfterCreate,
+        })
+        toast.success('Server created. Installing the modpack…')
+        navigate(serverPath(created.id))
+        return
+      }
+
       const created = await createServerMutation.mutateAsync({
         name: name.trim(),
         type,
@@ -322,7 +367,7 @@ export function CreateServerPage() {
         <FormSection title="Start from">
           <fieldset className="flex flex-col gap-2">
             <legend className="sr-only">Where the server starts from</legend>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(3,minmax(0,1fr))]">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[repeat(4,minmax(0,1fr))]">
               {sourceOptions.map((option) => (
                 <RadioCard
                   key={option.value}
@@ -358,6 +403,9 @@ export function CreateServerPage() {
               disabled={loading}
             />
           )}
+          {sourceKind === 'modpack' && (
+            <ModpackSourcePicker selection={modpackSelection} onSelectionChange={selectModpack} disabled={loading} />
+          )}
         </FormSection>
 
         <FormSection title="Server">
@@ -378,49 +426,55 @@ export function CreateServerPage() {
               disabled={loading}
             />
           </Field>
-          <fieldset className="flex flex-col gap-2" aria-busy={loadingTypes}>
-            <legend className="mb-1.5 text-13 font-medium text-text-2">Software</legend>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-              {loadingTypes
-                ? ['first', 'second'].map((key) => <Skeleton key={key} className="h-[4.75rem] rounded-card" />)
-                : serverTypes.map((serverType) => (
-                    <RadioCard
-                      key={serverType.id}
-                      name="type"
-                      value={serverType.id}
-                      checked={type === serverType.id}
-                      onSelect={selectType}
-                      title={serverType.name}
-                      description={serverTypeDescriptions[serverType.id]}
-                      disabled={loading}
-                    />
-                  ))}
-            </div>
-          </fieldset>
-          <Field
-            label="Version"
-            htmlFor="version"
-            hint={versionHint(sourceKind, sourceBackup, type)}
-            hintId="version-hint"
-          >
-            <Select
-              value={version || undefined}
-              // Inside a form, Radix echoes '' from its hidden native select before the options mount.
-              onValueChange={(nextVersion) => nextVersion && setPickedVersion(nextVersion)}
-              disabled={loading || loadingVersions || !type}
-            >
-              <SelectTrigger id="version" aria-describedby="version-hint" isMono>
-                <SelectValue placeholder={loadingVersions ? 'Loading…' : 'Select version'} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableVersions.map((v) => (
-                  <SelectItem key={v} value={v} isMono>
-                    {v}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          {isModpack ? (
+            <ModpackSoftware selection={modpackSelection} />
+          ) : (
+            <>
+              <fieldset className="flex flex-col gap-2" aria-busy={loadingTypes}>
+                <legend className="mb-1.5 text-13 font-medium text-text-2">Software</legend>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+                  {loadingTypes
+                    ? ['first', 'second'].map((key) => <Skeleton key={key} className="h-[4.75rem] rounded-card" />)
+                    : serverTypes.map((serverType) => (
+                        <RadioCard
+                          key={serverType.id}
+                          name="type"
+                          value={serverType.id}
+                          checked={type === serverType.id}
+                          onSelect={selectType}
+                          title={serverType.name}
+                          description={serverTypeDescriptions[serverType.id]}
+                          disabled={loading}
+                        />
+                      ))}
+                </div>
+              </fieldset>
+              <Field
+                label="Version"
+                htmlFor="version"
+                hint={versionHint(sourceKind, sourceBackup, type)}
+                hintId="version-hint"
+              >
+                <Select
+                  value={version || undefined}
+                  // Inside a form, Radix echoes '' from its hidden native select before the options mount.
+                  onValueChange={(nextVersion) => nextVersion && setPickedVersion(nextVersion)}
+                  disabled={loading || loadingVersions || !type}
+                >
+                  <SelectTrigger id="version" aria-describedby="version-hint" isMono>
+                    <SelectValue placeholder={loadingVersions ? 'Loading…' : 'Select version'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableVersions.map((v) => (
+                      <SelectItem key={v} value={v} isMono>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </>
+          )}
           {isOlderThanSource && (
             <div className="flex items-start gap-3 rounded-card border border-border bg-well px-4 py-3">
               <Checkbox
@@ -488,7 +542,11 @@ export function CreateServerPage() {
               <Field
                 label="Maximum memory"
                 htmlFor="ram-max"
-                hint={`Up to ${ramLimit} MB on this host`}
+                hint={
+                  isModpack
+                    ? `Up to ${ramLimit} MB here; modpacks usually need 4–8 GB`
+                    : `Up to ${ramLimit} MB on this host`
+                }
                 hintId="ram-max-hint"
               >
                 <Input
@@ -588,7 +646,7 @@ export function CreateServerPage() {
                 <Link to="/servers">Cancel</Link>
               </Button>
             </div>
-            {loading && sourceKind !== 'blank' && (
+            {loading && (sourceKind === 'backup' || sourceKind === 'import') && (
               <p className="text-13 text-muted" aria-live="polite">
                 Copying the world can take a few minutes for large backups. Keep this page open.
               </p>
@@ -597,6 +655,25 @@ export function CreateServerPage() {
         </div>
       </form>
     </Page>
+  )
+}
+
+function ModpackSoftware({ selection }: { selection: ModpackSelection | null }) {
+  const software =
+    selection?.kind === 'modrinth'
+      ? `${selection.version.loaders.map(formatServerType).join(', ')} · Minecraft ${selection.version.gameVersions[0] ?? '?'}`
+      : selection?.kind === 'upload'
+        ? `${formatServerType(selection.upload.loader)} ${selection.upload.loaderVersion} · Minecraft ${selection.upload.minecraftVersion}`
+        : null
+
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-13 font-medium text-text-2">Software</p>
+      <p className="text-14 text-text">
+        {software ? <span className="font-mono text-13">{software}</span> : 'Set by the modpack you choose'}
+      </p>
+      <p className="text-13 text-muted">Allay installs the loader and Minecraft version the modpack was built for.</p>
+    </div>
   )
 }
 

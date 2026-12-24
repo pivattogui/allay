@@ -48,7 +48,7 @@ export function ServerActionsMenu({ server, variant = 'secondary', onDeleted }: 
             icon={Trash2}
             tone="danger"
             disabled={!lifecycle.canDelete}
-            note={lifecycle.canDelete ? undefined : 'Stop it first'}
+            note={lifecycle.canDelete ? undefined : lifecycle.isInstalling ? 'Installing' : 'Stop it first'}
             onSelect={() => setOpenDialog('delete')}
           >
             Delete server

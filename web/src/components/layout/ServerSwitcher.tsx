@@ -12,6 +12,7 @@ import {
 import { Icon } from '@/components/ui/icon'
 import { Tooltip } from '@/components/ui/tooltip'
 import { formatServerType } from '@/lib/format'
+import { serverDisplayState } from '@/lib/serverState'
 import { cn } from '@/lib/utils'
 import type { Server } from '@/types/server'
 
@@ -44,7 +45,7 @@ export function ServerSwitcher({ current, servers, section, isCollapsed, onNavig
         isCollapsed ? 'size-10 justify-center' : 'px-3.5 py-[0.4375rem]',
       )}
     >
-      <StateMark state={current.status.state} />
+      <StateMark state={serverDisplayState(current)} />
       {!isCollapsed && (
         <>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -93,7 +94,7 @@ export function ServerSwitcher({ current, servers, section, isCollapsed, onNavig
             >
               <span className="min-w-0 truncate">{server.name}</span>
               {server.id === current.id && <Icon glyph={Check} emphasis="medium" className="text-text" />}
-              <StateChip state={server.status.state} className="ml-auto" />
+              <StateChip state={serverDisplayState(server)} className="ml-auto" />
             </DropdownMenuPrimitive.Item>
           ))}
           {matches.length === 0 && <p className="px-2.5 py-3 text-13 text-faint">No server matches “{query}”.</p>}

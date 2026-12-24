@@ -265,6 +265,33 @@ defmodule AllayWeb.FallbackController do
     error(conn, :internal_server_error, "Failed to fetch versions", "FETCH_VERSIONS_FAILED")
   end
 
+  # ── Modpack errors ──────────────────────────────────────────────────────────
+
+  def call(conn, {:error, :modpack_not_found}) do
+    error(conn, :not_found, "Modpack not found on Modrinth", "MODPACK_NOT_FOUND")
+  end
+
+  def call(conn, {:error, {:invalid_modpack, message}}) do
+    error(conn, :bad_request, message, "INVALID_MODPACK")
+  end
+
+  def call(conn, {:error, :server_installing}) do
+    error(conn, :conflict, "The server is still installing its modpack", "SERVER_INSTALLING")
+  end
+
+  def call(conn, {:error, :install_failed}) do
+    error(
+      conn,
+      :conflict,
+      "The modpack did not install. Try the installation again or delete the server.",
+      "INSTALL_FAILED"
+    )
+  end
+
+  def call(conn, {:error, :install_not_failed}) do
+    error(conn, :conflict, "The server has no failed installation to retry", "INSTALL_NOT_FAILED")
+  end
+
   # ── Plugin errors ───────────────────────────────────────────────────────────
 
   def call(conn, {:error, :plugins_unsupported}) do

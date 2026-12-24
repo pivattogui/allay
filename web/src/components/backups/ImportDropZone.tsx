@@ -4,22 +4,37 @@ import { Icon } from '@/components/ui/icon'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 
+const fileKinds = {
+  archive: {
+    extensions: ['.zip', '.tar.gz', '.tgz'],
+    pickerAccept: '.zip,.tgz,.gz',
+    prompt: 'Drop archive here or click to browse',
+    hint: '.zip, .tar.gz, .tgz',
+    rejection: 'is not a .zip, .tar.gz or .tgz archive.',
+  },
+  modpack: {
+    extensions: ['.mrpack'],
+    pickerAccept: '.mrpack',
+    prompt: 'Drop a modpack here or click to browse',
+    hint: 'Modrinth modpack, .mrpack',
+    rejection: 'is not a Modrinth modpack (.mrpack).',
+  },
+} as const
+
 interface ImportDropZoneProps {
   onFileSelected: (file: File) => void
   uploadProgress: number | null
   disabled?: boolean
+  fileKind?: keyof typeof fileKinds
 }
 
-const ACCEPTED_EXTENSIONS = ['.zip', '.tar.gz', '.tgz']
-
-const PICKER_ACCEPT = '.zip,.tgz,.gz'
-
-function isAcceptedArchive(file: File): boolean {
-  const name = file.name.toLowerCase()
-  return ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext))
-}
-
-export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: ImportDropZoneProps) {
+export function ImportDropZone({
+  onFileSelected,
+  uploadProgress,
+  disabled,
+  fileKind = 'archive',
+}: ImportDropZoneProps) {
+  const kind = fileKinds[fileKind]
   const [dragOver, setDragOver] = useState(false)
   const [rejectedFileName, setRejectedFileName] = useState<string | null>(null)
   const inputId = useId()
@@ -30,14 +45,15 @@ export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: Imp
   const selectFile = useCallback(
     (file: File | undefined) => {
       if (!file) return
-      if (!isAcceptedArchive(file)) {
+      const name = file.name.toLowerCase()
+      if (!kind.extensions.some((extension) => name.endsWith(extension))) {
         setRejectedFileName(file.name)
         return
       }
       setRejectedFileName(null)
       onFileSelected(file)
     },
-    [onFileSelected],
+    [onFileSelected, kind],
   )
 
   const handleDrop = useCallback(
@@ -77,12 +93,12 @@ export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: Imp
         )}
       >
         <Icon glyph={Upload} size={20} className="text-muted" />
-        <span className="text-14 font-medium text-text">Drop archive here or click to browse</span>
-        <span className="font-mono text-12 text-faint">.zip, .tar.gz, .tgz</span>
+        <span className="text-14 font-medium text-text">{kind.prompt}</span>
+        <span className="font-mono text-12 text-faint">{kind.hint}</span>
         <input
           id={inputId}
           type="file"
-          accept={PICKER_ACCEPT}
+          accept={kind.pickerAccept}
           aria-describedby={rejectedFileName ? errorId : undefined}
           className="sr-only"
           onChange={handleFileInput}
@@ -92,7 +108,7 @@ export function ImportDropZone({ onFileSelected, uploadProgress, disabled }: Imp
 
       {rejectedFileName && (
         <p id={errorId} role="alert" className="text-12 text-bad">
-          {rejectedFileName} is not a .zip, .tar.gz or .tgz archive.
+          {rejectedFileName} {kind.rejection}
         </p>
       )}
 

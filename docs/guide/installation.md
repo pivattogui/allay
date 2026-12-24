@@ -4,7 +4,7 @@
 
 - Docker with the Compose plugin, on a `linux/amd64` or `linux/arm64` host.
 - Enough memory for the Minecraft servers you plan to run. Each server can grow up to its configured maximum memory, and Allay caps that setting at the host's RAM, or at the container's memory limit when one is set.
-- Outbound HTTPS to Mojang and PaperMC, from which Allay downloads version lists and server JARs.
+- Outbound HTTPS to Mojang and PaperMC, from which Allay downloads version lists and server JARs. Plugins and modpacks also need `api.modrinth.com` and `cdn.modrinth.com`, plus `github.com`, `raw.githubusercontent.com` and `gitlab.com` for packs that list files hosted there. A modpack install reaches its loader's host, `meta.fabricmc.net`, `maven.minecraftforge.net` or `maven.neoforged.net`, and the Forge and NeoForge installers download further libraries while they run.
 
 You don't need Java on the host: the image ships Temurin 8, 17, 21 and 25.
 
