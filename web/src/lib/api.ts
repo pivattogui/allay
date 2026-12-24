@@ -1,3 +1,4 @@
+import type { PluginChangeResult, PluginInstallResult, PluginList, PluginSearchPage } from '../types/plugin'
 import type { Backup, Server, SourceBackup } from '../types/server'
 import { currentAuthToken, backendFetch as fetch } from './backend'
 
@@ -462,6 +463,39 @@ export async function updateRawProperties(serverId: string, content: string): Pr
     throw new Error(data.error || 'Failed to save server.properties')
   }
   return res.json()
+}
+
+// Plugins (Paper servers)
+const pluginsPath = (serverId: string) => `/servers/${serverId}/plugins`
+const pluginPath = (serverId: string, filename: string) => `${pluginsPath(serverId)}/${encodeURIComponent(filename)}`
+
+export async function fetchPlugins(serverId: string): Promise<PluginList> {
+  return (await api.get<PluginList>(pluginsPath(serverId))).data
+}
+
+export async function searchPlugins(serverId: string, query: string, offset: number): Promise<PluginSearchPage> {
+  const params = new URLSearchParams({ query, offset: String(offset) })
+  return (await api.get<PluginSearchPage>(`${pluginsPath(serverId)}/search?${params}`)).data
+}
+
+export async function installPlugin(serverId: string, projectId: string): Promise<PluginInstallResult> {
+  return (await api.post<PluginInstallResult>(pluginsPath(serverId), { projectId })).data
+}
+
+export async function updatePlugin(serverId: string, filename: string): Promise<PluginInstallResult> {
+  return (await api.post<PluginInstallResult>(`${pluginPath(serverId, filename)}/update`)).data
+}
+
+export async function setPluginEnabled(
+  serverId: string,
+  filename: string,
+  enabled: boolean,
+): Promise<PluginChangeResult & { filename: string }> {
+  return (await api.patch<PluginChangeResult & { filename: string }>(pluginPath(serverId, filename), { enabled })).data
+}
+
+export async function removePlugin(serverId: string, filename: string): Promise<PluginChangeResult> {
+  return (await api.delete<PluginChangeResult>(pluginPath(serverId, filename))).data
 }
 
 // API wrapper with axios-like interface for new hooks

@@ -4,6 +4,9 @@ export const serverKeys = {
   backups: (id: string) => ['servers', id, 'backups'] as const,
   properties: (id: string) => ['servers', id, 'properties'] as const,
   rawProperties: (id: string) => ['servers', id, 'properties', 'raw'] as const,
+  plugins: (id: string) => ['servers', id, 'plugins'] as const,
+  // Outside `plugins` so installing does not refetch every search page.
+  pluginSearch: (id: string, query: string) => ['servers', id, 'plugin-search', query] as const,
 }
 
 export const authKeys = {

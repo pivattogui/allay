@@ -19,6 +19,7 @@ defmodule Allay.Servers do
   alias Allay.Servers.Import
   alias Allay.Servers.JavaGate
   alias Allay.Servers.OperationLock
+  alias Allay.Servers.Plugins
   alias Allay.Servers.Provisioner
   alias Allay.Servers.RuntimeBridge
   alias Allay.Servers.Server
@@ -143,6 +144,34 @@ defmodule Allay.Servers do
   @doc "Imports selected archive contents into a stopped server."
   def execute_import(%Scope{} = scope, server_id, import_id, selection, opts \\ []) do
     Import.execute(scope, server_id, import_id, selection, opts)
+  end
+
+  @doc "Lists a Paper server's plugin jars with their Modrinth project and available update."
+  def list_plugins(%Scope{} = scope, server_id), do: Plugins.list(scope, server_id)
+
+  @doc "Searches Modrinth for plugins that run on a Paper server's version."
+  def search_plugins(%Scope{} = scope, server_id, query, offset) do
+    Plugins.search(scope, server_id, query, offset)
+  end
+
+  @doc "Installs a Modrinth project, and the projects it requires, into a Paper server."
+  def install_plugin(%Scope{} = scope, server_id, project_id) do
+    Plugins.install(scope, server_id, project_id)
+  end
+
+  @doc "Replaces a plugin jar with the newest compatible version of its Modrinth project."
+  def update_plugin(%Scope{} = scope, server_id, filename) do
+    Plugins.update(scope, server_id, filename)
+  end
+
+  @doc "Enables or disables a plugin jar."
+  def set_plugin_enabled(%Scope{} = scope, server_id, filename, enabled?) do
+    Plugins.set_enabled(scope, server_id, filename, enabled?)
+  end
+
+  @doc "Deletes a plugin jar, keeping its data folder."
+  def remove_plugin(%Scope{} = scope, server_id, filename) do
+    Plugins.remove(scope, server_id, filename)
   end
 
   @doc """

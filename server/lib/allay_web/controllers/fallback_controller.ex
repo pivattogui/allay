@@ -251,6 +251,85 @@ defmodule AllayWeb.FallbackController do
     error(conn, :internal_server_error, "Failed to fetch versions", "FETCH_VERSIONS_FAILED")
   end
 
+  # ── Plugin errors ───────────────────────────────────────────────────────────
+
+  def call(conn, {:error, :plugins_unsupported}) do
+    error(conn, :conflict, "Plugins need a Paper server", "PLUGINS_UNSUPPORTED")
+  end
+
+  def call(conn, {:error, :invalid_plugin_request}) do
+    error(conn, :bad_request, "projectId or enabled is missing or invalid", "VALIDATION_ERROR")
+  end
+
+  def call(conn, {:error, :invalid_plugin_filename}) do
+    error(conn, :bad_request, "Not a plugin jar name", "INVALID_PLUGIN_FILENAME")
+  end
+
+  def call(conn, {:error, :plugin_not_found}) do
+    error(conn, :not_found, "Plugin not found", "PLUGIN_NOT_FOUND")
+  end
+
+  def call(conn, {:error, :plugin_project_not_found}) do
+    error(conn, :not_found, "Plugin not found on Modrinth", "PLUGIN_PROJECT_NOT_FOUND")
+  end
+
+  def call(conn, {:error, :plugin_not_in_catalog}) do
+    error(
+      conn,
+      :conflict,
+      "This jar is not published on Modrinth, so Allay cannot update it",
+      "PLUGIN_NOT_IN_CATALOG"
+    )
+  end
+
+  def call(conn, {:error, :plugin_up_to_date}) do
+    error(conn, :conflict, "Plugin is already up to date", "PLUGIN_UP_TO_DATE")
+  end
+
+  def call(conn, {:error, :plugin_file_exists}) do
+    error(
+      conn,
+      :conflict,
+      "A jar with the target name already exists in plugins/",
+      "PLUGIN_FILE_EXISTS"
+    )
+  end
+
+  def call(conn, {:error, :plugin_write_failed}) do
+    error(conn, :internal_server_error, "Failed to change the plugin jar", "PLUGIN_WRITE_FAILED")
+  end
+
+  def call(conn, {:error, {:no_compatible_version, project_id}}) do
+    conn
+    |> put_status(:conflict)
+    |> json(%{
+      error:
+        "No version of this plugin, or of one it requires, runs on this server's Paper version",
+      code: "NO_COMPATIBLE_VERSION",
+      details: %{projectId: project_id}
+    })
+  end
+
+  def call(conn, {:error, {:catalog_unavailable, message}}) do
+    conn
+    |> put_status(:bad_gateway)
+    |> json(%{
+      error: "Modrinth could not be reached",
+      code: "CATALOG_UNAVAILABLE",
+      details: message
+    })
+  end
+
+  def call(conn, {:error, {:download_failed, message}}) do
+    conn
+    |> put_status(:bad_gateway)
+    |> json(%{
+      error: "Failed to download the plugin",
+      code: "PLUGIN_DOWNLOAD_FAILED",
+      details: message
+    })
+  end
+
   # ── Import errors ───────────────────────────────────────────────────────────
 
   def call(conn, {:error, :unsupported_format}) do
