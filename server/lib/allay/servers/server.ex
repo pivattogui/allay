@@ -40,7 +40,6 @@ defmodule Allay.Servers.Server do
   end
 
   @loader_types ~w(fabric forge neoforge)
-  @install_states ~w(installing failed)
   @valid_types ~w(vanilla paper) ++ @loader_types
 
   @doc "Server types that run a mod loader on top of Minecraft."
@@ -60,15 +59,12 @@ defmodule Allay.Servers.Server do
       :ram_min_mb,
       :ram_max_mb,
       :auto_start,
-      :auto_restart,
-      :install_state,
-      :modpack
+      :auto_restart
     ])
     |> validate_required([:name, :type, :version, :port])
     |> validate_length(:name, min: 1, max: 50)
     |> validate_inclusion(:type, @valid_types)
     |> validate_length(:version, min: 1)
-    |> validate_inclusion(:install_state, @install_states)
     |> validate_number(:port, greater_than_or_equal_to: 1, less_than_or_equal_to: 65_535)
     |> validate_port_range()
     |> validate_number(:ram_min_mb, greater_than_or_equal_to: 512, less_than_or_equal_to: 32_768)

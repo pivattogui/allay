@@ -4,11 +4,14 @@ defmodule Allay.Servers.ModpackInstall do
   a task under `Allay.Servers.InstallSupervisor` holding the server's
   operation lock, so nothing else touches the server until it is done.
 
-  The pack's configuration and files land first and the loader last, so no
-  file in a pack can replace what the loader starts from; the port and RCON
-  keys in `server.properties` are written at the very end. A failure leaves
-  the server marked `failed` with the reason, and the pack file kept under
-  `{data_dir}/modpacks/` for another attempt.
+  The files the pack lists land first, then its `overrides/` and
+  `server-overrides/` folders, so what the pack ships inside itself wins over
+  a download at the same path. The `.mrpack` format leaves that order open;
+  it only layers `server-overrides/` over `overrides/`. The loader comes
+  last, so no file in a pack can replace what it starts from, and the port
+  and RCON keys in `server.properties` are written at the very end. A
+  failure leaves the server marked `failed` with the reason, and the pack
+  file kept under `{data_dir}/modpacks/` for another attempt.
   """
 
   require Logger
@@ -33,7 +36,6 @@ defmodule Allay.Servers.ModpackInstall do
   @download_concurrency 6
   @file_timeout_ms 600_000
   @max_error_length 4_000
-  @loader_names %{"fabric" => "Fabric", "forge" => "Forge", "neoforge" => "NeoForge"}
 
   @doc "Where a server's pack file waits until its install succeeds."
   def pack_path(server_id, data_dir), do: Path.join([data_dir, "modpacks", "#{server_id}.mrpack"])
@@ -46,9 +48,8 @@ defmodule Allay.Servers.ModpackInstall do
     Task.Supervisor.start_child(Allay.Servers.InstallSupervisor, fn -> run(server, opts) end)
   end
 
-  @doc "Installs `server`'s modpack in the calling process. Always returns `:ok`."
-  def run(%Server{} = server, opts) do
-    result =
+  defp run(server, opts) do
+    outcome =
       try do
         OperationLock.run(server.id, :install, fn -> install(server, opts) end)
       rescue
@@ -57,7 +58,7 @@ defmodule Allay.Servers.ModpackInstall do
         kind, reason -> {:error, "Install stopped: #{inspect({kind, reason})}"}
       end
 
-    case result do
+    case outcome do
       {:ok, installed} -> succeed(installed, opts)
       {:error, reason} -> fail(server, reason)
     end
@@ -68,14 +69,14 @@ defmodule Allay.Servers.ModpackInstall do
 
     with :ok <- empty_directory(server.directory),
          {:ok, pack_path} <- fetch_pack(server, data_dir),
-         :ok <- report(server, :reading, "Reading the modpack"),
+         :ok <- report(server, :reading),
          {:ok, pack} <- Mrpack.read(pack_path),
          {:ok, major, java_bin} <- java_for(pack),
-         :ok <- report(server, :overrides, "Copying the modpack's configuration"),
-         :ok <- Mrpack.extract_overrides(pack_path, server.directory),
          :ok <- download_files(server, pack.files),
+         :ok <- report(server, :overrides),
+         :ok <- Mrpack.extract_overrides(pack_path, server.directory),
          :ok <- install_loader(server, pack, java_bin, data_dir),
-         :ok <- report(server, :finishing, "Writing server.properties"),
+         :ok <- report(server, :finishing),
          :ok <- write_server_files(server) do
       mark_installed(server, pack, major)
     end
@@ -98,8 +99,7 @@ defmodule Allay.Servers.ModpackInstall do
     else
       with {:ok, version} <- Modrinth.version(modpack["version_id"]),
            {:ok, file} <- primary_file(version),
-           :ok <-
-             report(server, :downloading, "Downloading the modpack (#{megabytes(file["size"])})"),
+           :ok <- report(server, :downloading, %{message: megabytes(file["size"])}),
            :ok <- Download.fetch_verified(file["url"], path, file["hashes"]["sha512"]) do
         {:ok, path}
       end
@@ -116,10 +116,12 @@ defmodule Allay.Servers.ModpackInstall do
          "The uploaded modpack file is gone. Delete this server and upload the pack again."}
   end
 
-  defp primary_file(%{"files" => [_ | _] = files}),
-    do: {:ok, Enum.find(files, hd(files), & &1["primary"])}
-
-  defp primary_file(_version), do: {:error, "The modpack version has no file"}
+  defp primary_file(version) do
+    case Modrinth.primary_file(version) do
+      nil -> {:error, "The modpack version has no file"}
+      file -> {:ok, file}
+    end
+  end
 
   defp java_for(pack) do
     with {:ok, major} <- JavaGate.assert_available(pack.loader, pack.minecraft_version) do
@@ -134,14 +136,7 @@ defmodule Allay.Servers.ModpackInstall do
 
   defp download_files(server, files) do
     total = length(files)
-
-    report(
-      server,
-      :files,
-      "Downloading #{total} files (#{megabytes(total_size(files))})",
-      0,
-      total
-    )
+    report(server, :files, %{done: 0, total: total})
 
     files
     |> Task.async_stream(&download_file(server.directory, &1),
@@ -151,7 +146,7 @@ defmodule Allay.Servers.ModpackInstall do
     )
     |> Enum.reduce_while(0, fn
       {:ok, :ok}, done ->
-        report(server, :files, "Downloading #{total} files", done + 1, total)
+        report(server, :files, %{done: done + 1, total: total})
         {:cont, done + 1}
 
       {:ok, {:error, reason}}, _done ->
@@ -177,8 +172,7 @@ defmodule Allay.Servers.ModpackInstall do
   end
 
   defp install_loader(server, pack, java_bin, data_dir) do
-    name = Map.fetch!(@loader_names, pack.loader)
-    report(server, :loader, "Installing #{name} #{pack.loader_version}")
+    report(server, :loader, %{message: pack.loader_version})
 
     Loaders.install(
       pack.loader,
@@ -264,17 +258,11 @@ defmodule Allay.Servers.ModpackInstall do
 
   defp truncate(message), do: String.slice(message, 0, @max_error_length)
 
-  defp report(server, phase, message, done \\ nil, total \\ nil) do
-    InstallProgress.report(server.id, %{
-      state: :installing,
-      phase: phase,
-      message: message,
-      done: done,
-      total: total
-    })
+  # Only what the client's step labels cannot say travels with a phase: the
+  # pack's size, the loader version, the file count.
+  defp report(server, phase, details \\ %{}) do
+    InstallProgress.report(server.id, Map.merge(%{state: :installing, phase: phase}, details))
   end
-
-  defp total_size(files), do: files |> Enum.map(&(&1.size || 0)) |> Enum.sum()
 
   defp megabytes(nil), do: "unknown size"
   defp megabytes(bytes), do: "#{Float.round(bytes / 1_000_000, 1)} MB"

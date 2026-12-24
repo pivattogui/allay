@@ -10,11 +10,10 @@ export function useModpackSearch(query: string) {
   })
 }
 
-export function useModpackVersions(projectId: string | null) {
+export function useModpackVersions(projectId: string) {
   return useQuery({
-    queryKey: modpackKeys.versions(projectId ?? ''),
-    queryFn: () => fetchModpackVersions(projectId ?? ''),
-    enabled: !!projectId,
+    queryKey: modpackKeys.versions(projectId),
+    queryFn: () => fetchModpackVersions(projectId),
   })
 }
 

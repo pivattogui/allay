@@ -25,7 +25,7 @@ Choose **New server**, then **Modpack** under **Start from**:
 
 The modpack decides the software and the Minecraft version: Fabric, Forge or NeoForge, on the version the pack was built for. Allay suggests 2 to 6 GB of memory for a modpack, within what the host has; most packs want 4 to 8 GB.
 
-After **Create server**, the server appears at once and installs in the background, and its console shows each step: downloading the pack, its configuration, its mods, the loader and `server.properties`. You can leave the page while it works. If **Start the server once it is created** was ticked, the server starts as soon as the install finishes.
+After **Create server**, the server appears at once and installs in the background, and its console shows each step: downloading the pack, its mods, its configuration, the loader and `server.properties`. You can leave the page while it works. If **Start the server once it is created** was ticked, the server starts as soon as the install finishes.
 
 An install brings in the files the pack marks for a dedicated server, so client-only mods are left out, then the pack's `overrides/` and `server-overrides/`, and finally the loader. Downloads come only from the hosts Modrinth allows and are checked against their published hashes, and files that would land outside the server's folder are refused.
 

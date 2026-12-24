@@ -5,7 +5,6 @@ defmodule AllayWeb.ModpackControllerTest do
   import Allay.FakeModpackWorld
 
   alias Allay.Accounts
-  alias Allay.Repo
   alias Allay.Servers.JavaRegistry
   alias Allay.Servers.Server
 
@@ -28,15 +27,6 @@ defmodule AllayWeb.ModpackControllerTest do
     end)
 
     {:ok, conn: put_req_header(conn, "authorization", "Bearer #{token}")}
-  end
-
-  defp await_installed(server_id) do
-    Enum.find_value(1..500, fn _attempt ->
-      case Repo.get!(Server, server_id) do
-        %Server{install_state: "installing"} -> Process.sleep(20) && nil
-        server -> server
-      end
-    end)
   end
 
   describe "GET /api/modpacks/search" do
@@ -81,7 +71,7 @@ defmodule AllayWeb.ModpackControllerTest do
   end
 
   describe "GET /api/modpacks/:project_id/versions" do
-    test "lists versions newest first with what the server will run", %{conn: conn} do
+    test "lists the versions a server can run, newest first", %{conn: conn} do
       Req.Test.stub(Allay.Minecraft.APIStub, fn conn ->
         Req.Test.json(conn, [
           %{
@@ -103,6 +93,17 @@ defmodule AllayWeb.ModpackControllerTest do
             "loaders" => ["neoforge", "quilt"],
             "date_published" => "2026-02-01T00:00:00Z",
             "files" => [%{"primary" => true, "size" => 200}]
+          },
+          %{
+            "id" => "client",
+            "name" => "Client",
+            "version_number" => "3.0.0",
+            "version_type" => "release",
+            "game_versions" => ["1.21.1"],
+            "loaders" => ["neoforge"],
+            "environment" => "client_only",
+            "date_published" => "2026-03-01T00:00:00Z",
+            "files" => [%{"primary" => true, "size" => 300}]
           }
         ])
       end)
@@ -182,7 +183,7 @@ defmodule AllayWeb.ModpackControllerTest do
                }
              } = server
 
-      assert %Server{install_state: nil} = await_installed(server["id"])
+      assert %Server{install_state: nil} = await_install(server["id"])
 
       assert %{"code" => "INSTALL_NOT_FAILED"} =
                conn |> post("/api/servers/#{server["id"]}/install") |> json_response(409)

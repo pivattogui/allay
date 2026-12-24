@@ -47,15 +47,13 @@ defmodule AllayWeb.ServerController do
   def retry_install(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
-    with {:ok, server} <- not_found_as_server(Servers.retry_install(scope, id)) do
+    with {:ok, _server} <- fetch_server(scope, id),
+         {:ok, server} <- Servers.retry_install(scope, id) do
       conn
       |> put_status(:accepted)
       |> render(:show, server: server, status: Runtime.status(server.id))
     end
   end
-
-  defp not_found_as_server({:error, :not_found}), do: {:error, :server_not_found}
-  defp not_found_as_server(result), do: result
 
   def update(conn, %{"id" => id} = params) do
     scope = conn.assigns.current_scope

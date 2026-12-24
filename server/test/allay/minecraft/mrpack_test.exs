@@ -116,7 +116,8 @@ defmodule Allay.Minecraft.MrpackTest do
             "mods/../../x.jar",
             "C:/x.jar",
             "..\\escape.jar",
-            "mods//x.jar"
+            "mods//x.jar",
+            "./mods/a.jar"
           ] do
         pack = write_mrpack(dir, index(%{"files" => [pack_file(path, nil)]}))
         assert {:error, message} = Mrpack.read(pack)
@@ -207,14 +208,5 @@ defmodule Allay.Minecraft.MrpackTest do
       assert File.ls!(ctx.server_dir) == []
       refute File.exists?(Path.join(ctx.dir, "escape.txt"))
     end
-  end
-
-  test "safe_path?/1" do
-    assert Mrpack.safe_path?("mods/a.jar")
-    assert Mrpack.safe_path?("config/sub dir/a b.toml")
-    refute Mrpack.safe_path?("")
-    refute Mrpack.safe_path?("./mods/a.jar")
-    refute Mrpack.safe_path?("mods/")
-    refute Mrpack.safe_path?(nil)
   end
 end

@@ -9,6 +9,8 @@ defmodule Allay.FakeModpackWorld do
   tests set `Req.Test.set_req_test_to_shared/0`.
   """
 
+  import ExUnit.Assertions
+
   @fake_java Path.expand("fake_installer_java.sh", __DIR__)
   @mod_bytes "PK pretend mod"
   @mod_sha512 :crypto.hash(:sha512, "PK pretend mod") |> Base.encode16(case: :lower)
@@ -21,6 +23,24 @@ defmodule Allay.FakeModpackWorld do
   def fake_java, do: @fake_java
   def mod_bytes, do: @mod_bytes
 
+  @doc """
+  Waits for the running modpack installs, tasks under
+  `Allay.Servers.InstallSupervisor`, to end and answers `server_id`'s row.
+  """
+  def await_install(server_id) do
+    for pid <- Task.Supervisor.children(Allay.Servers.InstallSupervisor) do
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 10_000
+    end
+
+    Allay.Repo.get!(Allay.Servers.Server, server_id)
+  end
+
+  @doc """
+  A NeoForge pack listing one server mod and one client-only mod. `opts`:
+  `:mod_sha512` (to publish a wrong digest) and `:overrides`, more
+  `{zip_path, content}` entries for the pack.
+  """
   def mrpack(opts \\ []) do
     mod_sha512 = Keyword.get(opts, :mod_sha512, @mod_sha512)
 
@@ -55,6 +75,7 @@ defmodule Allay.FakeModpackWorld do
           {~c"modrinth.index.json", Jason.encode!(index)},
           {~c"overrides/config/pack.toml", "from overrides"},
           {~c"server-overrides/server.properties", "level-type=minecraft\\:flat\nserver-port=1\n"}
+          | Keyword.get(opts, :overrides, [])
         ],
         [:memory]
       )
@@ -62,12 +83,17 @@ defmodule Allay.FakeModpackWorld do
     bytes
   end
 
-  # Mojang (for the Java gate), Modrinth's API and CDN, and NeoForge's Maven.
+  @doc """
+  Stubs Mojang (for the Java gate), Modrinth's API and CDN, and NeoForge's
+  Maven. `opts`: `:installer` (the script the installer runs) and
+  `:environment` (where Modrinth says the pack version runs).
+  """
   def stub_world(pack_bytes, opts \\ []) do
     world = %{
       pack: pack_bytes,
       pack_sha512: :crypto.hash(:sha512, pack_bytes) |> Base.encode16(case: :lower),
-      installer: Keyword.get(opts, :installer, @neoforge_installer)
+      installer: Keyword.get(opts, :installer, @neoforge_installer),
+      environment: Keyword.get(opts, :environment, "client_and_server")
     }
 
     Req.Test.stub(Allay.Minecraft.APIStub, &route(&1, {&1.host, &1.request_path}, world))
@@ -95,6 +121,7 @@ defmodule Allay.FakeModpackWorld do
       "version_number" => "2.0.0",
       "loaders" => ["neoforge"],
       "game_versions" => ["1.21.1"],
+      "environment" => world.environment,
       "files" => [
         %{
           "url" => "https://cdn.modrinth.com/data/pack/versions/v2/pack.mrpack",

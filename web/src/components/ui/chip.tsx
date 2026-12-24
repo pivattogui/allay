@@ -44,7 +44,7 @@ const stateTone: Record<ServerState, ChipTone> = {
   'install-failed': 'bad',
 }
 
-export const stateLabel: Record<ServerState, string> = {
+const stateLabel: Record<ServerState, string> = {
   running: 'Running',
   crashed: 'Crashed',
   starting: 'Starting',

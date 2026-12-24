@@ -13,8 +13,11 @@ defmodule Allay.Servers.Modpacks do
   alias Allay.Minecraft.Modrinth
   alias Allay.Minecraft.Mrpack
   alias Allay.Servers.Import.Session
+  alias Allay.Servers.Server
 
-  @loaders ~w(fabric forge neoforge)
+  # Packs made only for a client or for singleplayer have nothing a dedicated
+  # server can run.
+  @client_environments ~w(client_only singleplayer_only)
 
   @type pack :: %{
           loader: String.t(),
@@ -26,29 +29,27 @@ defmodule Allay.Servers.Modpacks do
         }
 
   @doc """
-  Searches Modrinth for modpacks on a supported loader that do not declare
-  themselves client-only. An empty query lists the most downloaded ones.
+  Searches Modrinth for modpacks on a supported loader that a dedicated
+  server can run. An empty query lists the most downloaded ones.
   """
   def search(query) do
-    facets = [
-      ["project_type:modpack"],
-      Enum.map(@loaders, &"categories:#{&1}"),
-      ["environment!=client_only"],
-      ["environment!=singleplayer_only"]
-    ]
+    facets =
+      [["project_type:modpack"], Enum.map(Server.loader_types(), &"categories:#{&1}")] ++
+        Enum.map(@client_environments, &["environment!=#{&1}"])
 
     case Modrinth.search(query, facets) do
       {:ok, hits} -> {:ok, Enum.map(hits, &search_hit/1)}
-      {:error, reason} -> {:error, {:catalog_unavailable, catalog_error(reason)}}
+      {:error, reason} -> {:error, {:catalog_unavailable, reason}}
     end
   end
 
-  @doc "Lists a modpack's versions on a supported loader, newest first."
+  @doc "Lists a modpack's versions a dedicated server can run, newest first."
   def versions(project_id) do
-    case Modrinth.project_versions(project_id, @loaders, []) do
+    case Modrinth.project_versions(project_id, Server.loader_types(), []) do
       {:ok, versions} ->
         {:ok,
          versions
+         |> Enum.filter(&(&1["environment"] not in @client_environments))
          |> Enum.sort_by(& &1["date_published"], :desc)
          |> Enum.map(&version_summary/1)}
 
@@ -79,6 +80,7 @@ defmodule Allay.Servers.Modpacks do
   def resolve({:modrinth, project_id, version_id}, _opts) do
     with {:ok, version} <- fetch_version(version_id),
          :ok <- belongs_to(version, project_id),
+         :ok <- ensure_server_side(version),
          {:ok, loader} <- supported_loader(version["loaders"]),
          {:ok, minecraft_version} <- minecraft_version(version["game_versions"]),
          {:ok, project} <- fetch_project(project_id) do
@@ -149,8 +151,14 @@ defmodule Allay.Servers.Modpacks do
   defp belongs_to(%{"project_id" => project_id}, project_id), do: :ok
   defp belongs_to(_version, _project_id), do: {:error, :modpack_not_found}
 
+  defp ensure_server_side(%{"environment" => environment})
+       when environment in @client_environments,
+       do: {:error, {:invalid_modpack, "This modpack is made for a client, not a server"}}
+
+  defp ensure_server_side(_version), do: :ok
+
   defp supported_loader(loaders) when is_list(loaders) do
-    case Enum.find(@loaders, &(&1 in loaders)) do
+    case Enum.find(Server.loader_types(), &(&1 in loaders)) do
       nil ->
         {:error,
          {:invalid_modpack,
@@ -177,13 +185,12 @@ defmodule Allay.Servers.Modpacks do
       author: hit["author"],
       icon_url: hit["icon_url"],
       downloads: hit["downloads"],
-      loaders: Enum.filter(hit["categories"] || [], &(&1 in @loaders))
+      loaders: Enum.filter(hit["categories"] || [], &(&1 in Server.loader_types()))
     }
   end
 
   defp version_summary(version) do
-    primary =
-      Enum.find(version["files"] || [], List.first(version["files"] || []), & &1["primary"])
+    primary = Modrinth.primary_file(version)
 
     %{
       id: version["id"],
@@ -191,12 +198,9 @@ defmodule Allay.Servers.Modpacks do
       version_number: version["version_number"],
       version_type: version["version_type"],
       game_versions: version["game_versions"],
-      loaders: Enum.filter(version["loaders"] || [], &(&1 in @loaders)),
+      loaders: Enum.filter(version["loaders"] || [], &(&1 in Server.loader_types())),
       published_at: version["date_published"],
       size_bytes: primary && primary["size"]
     }
   end
-
-  defp catalog_error(:not_found), do: "Modrinth answered with status 404"
-  defp catalog_error(message) when is_binary(message), do: message
 end

@@ -63,6 +63,8 @@ const sourceOptions: { value: SourceKind; title: string; description: string }[]
   { value: 'modpack', title: 'Modpack', description: 'From Modrinth or a .mrpack file' },
 ]
 
+const DEFAULT_RAM_MIN_MB = 1024
+const DEFAULT_RAM_MAX_MB = 2048
 // Suggested once a modpack is chosen: a modded server needs more memory than the Vanilla and Paper defaults.
 const MODPACK_RAM_MIN_MB = 2048
 const MODPACK_RAM_MAX_MB = 6144
@@ -80,15 +82,14 @@ export function CreateServerPage() {
   const [type, setType] = useState('')
   const [pickedVersion, setPickedVersion] = useState('')
   const [port, setPort] = useState('25565')
-  const [ramMin, setRamMin] = useState('1024')
-  const [ramMax, setRamMax] = useState('2048')
+  const [ramMin, setRamMin] = useState(String(DEFAULT_RAM_MIN_MB))
+  const [ramMax, setRamMax] = useState(String(DEFAULT_RAM_MAX_MB))
 
   const [sourceKind, setSourceKind] = useState<SourceKind>('blank')
   const [sourceBackup, setSourceBackup] = useState<SourceBackup | null>(null)
   const [archiveUpload, setArchiveUpload] = useState<ArchiveUpload>(EMPTY_UPLOAD)
   const [archivePreset, setArchivePreset] = useState<ArchivePreset>('all-except-jars')
   const [modpackSelection, setModpackSelection] = useState<ModpackSelection | null>(null)
-  const [hasEditedRam, setHasEditedRam] = useState(false)
 
   const [worldGeneration, setWorldGeneration] = useState(DEFAULT_WORLD_GENERATION)
   const [gameplay, setGameplay] = useState<GameplaySettings>(() => defaultGameplay(''))
@@ -163,7 +164,8 @@ export function CreateServerPage() {
     if (!selection) return
     const packName = selection.kind === 'modrinth' ? selection.pack.title : selection.upload.name
     if (!name.trim() && packName) setName(packName.slice(0, NAME_MAX_LENGTH))
-    if (!hasEditedRam) {
+    const isRamUntouched = ramMin === String(DEFAULT_RAM_MIN_MB) && ramMax === String(DEFAULT_RAM_MAX_MB)
+    if (isRamUntouched) {
       setRamMin(String(Math.min(MODPACK_RAM_MIN_MB, ramLimit)))
       setRamMax(String(Math.min(MODPACK_RAM_MAX_MB, ramLimit)))
     }
@@ -529,10 +531,7 @@ export function CreateServerPage() {
                   type="number"
                   inputMode="numeric"
                   value={ramMin}
-                  onChange={(e) => {
-                    setHasEditedRam(true)
-                    setRamMin(e.target.value)
-                  }}
+                  onChange={(e) => setRamMin(e.target.value)}
                   min={512}
                   trailing="MB"
                   required
@@ -555,10 +554,7 @@ export function CreateServerPage() {
                   type="number"
                   inputMode="numeric"
                   value={ramMax}
-                  onChange={(e) => {
-                    setHasEditedRam(true)
-                    setRamMax(e.target.value)
-                  }}
+                  onChange={(e) => setRamMax(e.target.value)}
                   min={512}
                   max={ramLimit}
                   trailing="MB"

@@ -57,7 +57,7 @@ describe('ModpackInstallPanel', () => {
   it('walks through the install steps as progress arrives', () => {
     useWebSocketStore.setState({
       installProgress: {
-        'srv-1': { state: 'installing', phase: 'files', message: 'Downloading', done: 3, total: 12, error: null },
+        'srv-1': { state: 'installing', phase: 'files', message: null, done: 3, total: 12, error: null },
       },
     })
     renderPanel(modpackServer({ state: 'installing', error: null }))
@@ -65,8 +65,9 @@ describe('ModpackInstallPanel', () => {
     expect(screen.getByRole('heading', { name: 'Installing Cobblemon 1.6' })).toBeInTheDocument()
     const steps = within(screen.getByRole('list', { name: 'Install steps' })).getAllByRole('listitem')
     expect(steps[0]).toHaveTextContent('Download the modpack (done)')
-    expect(steps[2]).toHaveAttribute('aria-current', 'step')
-    expect(steps[2]).toHaveTextContent('3 of 12 files')
+    expect(steps[1]).toHaveAttribute('aria-current', 'step')
+    expect(steps[1]).toHaveTextContent('3 of 12 files')
+    expect(steps[2]).not.toHaveTextContent('(done)')
     expect(steps[3]).toHaveTextContent('Install NeoForge')
     expect(screen.getByRole('progressbar', { name: 'Mods downloaded' })).toHaveAttribute('aria-valuenow', '25')
   })

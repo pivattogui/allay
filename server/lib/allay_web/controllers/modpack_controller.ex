@@ -30,7 +30,7 @@ defmodule AllayWeb.ModpackController do
 
     with {:ok, filename} <- fetch_filename(conn),
          :ok <- validate_extension(filename),
-         {:ok, import_id, destination} <- Servers.begin_modpack_upload(scope, filename),
+         {:ok, import_id, destination} <- Servers.begin_import_for_new_server(scope, filename),
          {:ok, conn, _size} <- stream_upload(conn, destination, import_id),
          {:ok, pack} <- read_upload(import_id) do
       json(conn, %{

@@ -22,8 +22,6 @@ defmodule Allay.Minecraft.Mrpack do
   }
   @allowed_hosts ~w(cdn.modrinth.com github.com raw.githubusercontent.com gitlab.com)
   @override_dirs ["overrides/", "server-overrides/"]
-  # A sanity bound against a zip whose entries inflate far past any real pack.
-  @max_override_bytes 8 * 1024 * 1024 * 1024
 
   @type server_file :: %{
           path: String.t(),
@@ -71,11 +69,11 @@ defmodule Allay.Minecraft.Mrpack do
   @spec extract_overrides(Path.t(), Path.t()) :: :ok | {:error, String.t()}
   def extract_overrides(path, directory) do
     case :zip.zip_open(String.to_charlist(path), [:memory]) do
-      {:ok, handle} ->
+      {:ok, zip} ->
         try do
-          extract_with(handle, directory)
+          copy_overrides(zip, directory)
         after
-          :zip.zip_close(handle)
+          :zip.zip_close(zip)
         end
 
       {:error, reason} ->
@@ -87,16 +85,13 @@ defmodule Allay.Minecraft.Mrpack do
   # part of the file name, so it is read as the separator it was meant to be.
   defp forward_slashes(path), do: String.replace(path, "\\", "/")
 
-  @doc "Whether `path` stays relative and inside the directory it is joined to."
-  @spec safe_path?(term()) :: boolean()
-  def safe_path?(path) when is_binary(path) do
+  # Whether `path` stays relative and inside the directory it is joined to.
+  defp safe_path?(path) do
     segments = String.split(path, "/")
 
     path != "" and not String.contains?(path, ["\\", ":", <<0>>]) and
       not Enum.any?(segments, &(&1 in ["", ".", ".."]))
   end
-
-  def safe_path?(_path), do: false
 
   # ── Index ──────────────────────────────────────────────────────────────────
 
@@ -203,25 +198,25 @@ defmodule Allay.Minecraft.Mrpack do
 
   # ── Overrides ──────────────────────────────────────────────────────────────
 
-  defp extract_with(handle, directory) do
-    with {:ok, entries} <- list_entries(handle),
+  defp copy_overrides(zip, directory) do
+    with {:ok, entries} <- list_entries(zip),
          overrides = override_entries(entries),
          :ok <- check_overrides(overrides) do
-      write_overrides(handle, overrides, directory)
+      write_overrides(zip, overrides, directory)
     end
   end
 
-  defp write_overrides(handle, overrides, directory) do
-    Enum.reduce_while(overrides, :ok, fn {name, relative, _size}, :ok ->
-      case write_override(handle, name, Path.join(directory, relative)) do
+  defp write_overrides(zip, overrides, directory) do
+    Enum.reduce_while(overrides, :ok, fn {name, relative}, :ok ->
+      case write_override(zip, name, Path.join(directory, relative)) do
         :ok -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp list_entries(handle) do
-    case :zip.zip_list_dir(handle) do
+  defp list_entries(zip) do
+    case :zip.zip_list_dir(zip) do
       {:ok, entries} -> {:ok, entries}
       {:error, reason} -> {:error, "Could not list the modpack's files: #{inspect(reason)}"}
     end
@@ -230,33 +225,27 @@ defmodule Allay.Minecraft.Mrpack do
   # Ordered so a server-override replaces the override of the same path.
   defp override_entries(entries) do
     for prefix <- @override_dirs,
-        {:zip_file, name, info, _comment, _offset, _compressed} <- entries,
+        {:zip_file, name, _info, _comment, _offset, _compressed} <- entries,
         entry = name |> to_string() |> forward_slashes(),
         String.starts_with?(entry, prefix),
         relative = String.replace_prefix(entry, prefix, ""),
         relative != "" and not String.ends_with?(relative, "/") do
-      {name, relative, elem(info, 1)}
+      {name, relative}
     end
   end
 
   defp check_overrides(overrides) do
-    total = overrides |> Enum.map(fn {_name, _relative, size} -> size end) |> Enum.sum()
-
-    cond do
-      total > @max_override_bytes ->
-        {:error, "The modpack's overrides would unpack to more than 8 GiB"}
-
-      bad = Enum.find(overrides, fn {_name, relative, _size} -> not safe_path?(relative) end) ->
-        {:error,
-         "The modpack overrides a file outside the server folder: #{inspect(elem(bad, 1))}"}
-
-      true ->
+    case Enum.find(overrides, fn {_name, relative} -> not safe_path?(relative) end) do
+      nil ->
         :ok
+
+      {_name, relative} ->
+        {:error, "The modpack overrides a file outside the server folder: #{inspect(relative)}"}
     end
   end
 
-  defp write_override(handle, name, destination) do
-    with {:ok, {_name, content}} <- :zip.zip_get(name, handle),
+  defp write_override(zip, name, destination) do
+    with {:ok, {_name, content}} <- :zip.zip_get(name, zip),
          :ok <- File.mkdir_p(Path.dirname(destination)),
          :ok <- File.write(destination, content) do
       :ok

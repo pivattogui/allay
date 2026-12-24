@@ -1,4 +1,4 @@
-export type ModLoader = 'fabric' | 'forge' | 'neoforge'
+import type { ModLoader } from '@/lib/serverSoftware'
 
 export interface ModpackSearchHit {
   projectId: string

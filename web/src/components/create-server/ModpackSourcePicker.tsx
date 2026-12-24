@@ -2,8 +2,8 @@ import { FileArchive, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ImportDropZone } from '@/components/backups/ImportDropZone'
-import { PluginIcon } from '@/components/plugins/PluginIcon'
 import { ErrorState } from '@/components/shared/ErrorState'
+import { ModrinthIcon } from '@/components/shared/ModrinthIcon'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
@@ -160,7 +160,7 @@ function ModpackSearch({ onChoose, disabled }: { onChoose: (pack: ModpackSearchH
                   aria-label={`Choose ${hit.title}`}
                   className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast hover:bg-hover"
                 >
-                  <PluginIcon iconUrl={hit.iconUrl} size="lg" />
+                  <ModrinthIcon iconUrl={hit.iconUrl} size="lg" />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="flex min-w-0 items-baseline gap-2">
                       <span className="truncate text-14 font-medium text-text">{hit.title}</span>
@@ -192,7 +192,6 @@ interface ChosenModpackProps {
 function ChosenModpack({ pack, version, onVersionChange, onChangePack, disabled }: ChosenModpackProps) {
   const { data: versions, isLoading, isError, error } = useModpackVersions(pack.projectId)
 
-  // The newest release, or the newest build when the pack has no release.
   useEffect(() => {
     if (version || !versions || versions.length === 0) return
     onVersionChange(versions.find((candidate) => candidate.versionType === 'release') ?? versions[0])
@@ -201,7 +200,7 @@ function ChosenModpack({ pack, version, onVersionChange, onChangePack, disabled 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3 rounded-card border border-border bg-well px-4 py-3">
-        <PluginIcon iconUrl={pack.iconUrl} size="lg" />
+        <ModrinthIcon iconUrl={pack.iconUrl} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="truncate text-14 font-medium text-text">{pack.title}</p>
           <p className="truncate text-13 text-muted">by {pack.author}</p>

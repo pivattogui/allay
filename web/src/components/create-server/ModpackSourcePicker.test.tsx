@@ -32,11 +32,7 @@ const beta: ModpackVersion = { ...release, id: 'v2', versionNumber: '1.7-beta', 
 
 vi.mock('@/hooks/useModpacks', () => ({
   useModpackSearch: () => ({ data: [cobblemon], isPending: false, isError: false, isFetching: false }),
-  useModpackVersions: (projectId: string | null) => ({
-    data: projectId ? [beta, release] : undefined,
-    isLoading: false,
-    isError: false,
-  }),
+  useModpackVersions: () => ({ data: [beta, release], isLoading: false, isError: false }),
   useUploadModpack: () => ({ mutateAsync: uploadModpack }),
 }))
 

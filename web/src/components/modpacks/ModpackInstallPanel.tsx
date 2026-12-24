@@ -2,8 +2,8 @@ import { Circle, CircleCheck, LoaderCircle, RotateCw, Trash2 } from 'lucide-reac
 import { type ReactNode, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { PluginIcon } from '@/components/plugins/PluginIcon'
 import { DeleteServerDialog } from '@/components/server/DeleteServerDialog'
+import { ModrinthIcon } from '@/components/shared/ModrinthIcon'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Progress } from '@/components/ui/progress'
@@ -26,8 +26,8 @@ interface InstallStepDefinition {
 function installSteps(loaderName: string): InstallStepDefinition[] {
   return [
     { label: 'Download the modpack', phases: ['downloading', 'reading'] },
-    { label: 'Copy its configuration', phases: ['overrides'] },
     { label: 'Download its mods', phases: ['files'] },
+    { label: 'Copy its configuration', phases: ['overrides'] },
     { label: `Install ${loaderName}`, phases: ['loader'] },
     { label: 'Write server.properties', phases: ['finishing'] },
   ]
@@ -46,7 +46,7 @@ export function ModpackInstallPanel({ server }: { server: Server }) {
       className="flex max-w-[44rem] flex-col gap-6 rounded-card border border-border bg-panel p-6"
     >
       <div className="flex items-start gap-4">
-        <PluginIcon iconUrl={server.modpack?.iconUrl} size="lg" />
+        <ModrinthIcon iconUrl={server.modpack?.iconUrl} size="lg" />
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id="install-title" className="text-18 font-medium text-text">
             {server.install?.state === 'failed' ? `${packName} did not install` : `Installing ${packName}`}

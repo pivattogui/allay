@@ -115,11 +115,6 @@ defmodule Allay.Servers do
   @doc "Lists a Modrinth modpack's versions on a loader Allay installs."
   def modpack_versions(%Scope{}, project_id), do: Modpacks.versions(project_id)
 
-  @doc "Starts a staged upload of a `.mrpack` a new server will be created from."
-  def begin_modpack_upload(%Scope{} = scope, filename, opts \\ []) do
-    Import.begin_for_new_server(scope, filename, opts)
-  end
-
   @doc "Reads the staged `.mrpack` upload `import_id`."
   def read_modpack_upload(import_id, opts \\ []), do: Modpacks.read_upload(import_id, opts)
 

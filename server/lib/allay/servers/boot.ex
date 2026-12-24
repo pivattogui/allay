@@ -1,8 +1,8 @@
 defmodule Allay.Servers.Boot do
   @moduledoc """
-  Boot-time runtime warmup: discovers installed Java runtimes, marks modpack
-  installs that a restart interrupted as failed, then starts every server
-  flagged `auto_start` (legacy parity). Runs as a temporary Task
+  Boot-time runtime warmup: marks modpack installs that a restart
+  interrupted as failed, discovers installed Java runtimes, then starts
+  every server flagged `auto_start` (legacy parity). Runs as a temporary Task
   in the supervision tree AFTER `Runtime.Supervisor` and `JavaRegistry`.
 
   Per-server failures are logged and skipped — one broken server must never
@@ -40,15 +40,18 @@ defmodule Allay.Servers.Boot do
   end
 
   @doc """
-  Discovers Java runtimes, then starts all `auto_start` servers sequentially.
+  Fails interrupted installs, discovers Java runtimes, then starts all
+  `auto_start` servers sequentially.
 
   `opts` are forwarded to `Servers.start_server/3` (e.g. `:spec_overrides` for
   tests). Always returns `:ok`; per-server errors are logged.
   """
   @spec run(keyword()) :: :ok
   def run(opts \\ []) do
-    JavaRegistry.discover()
+    # Before the slow discovery: the endpoint starts alongside this task, and
+    # an install it accepts must not be taken for one the restart cut short.
     fail_interrupted_installs()
+    JavaRegistry.discover()
 
     auto_start_servers()
     |> Enum.each(&start_one(&1, opts))

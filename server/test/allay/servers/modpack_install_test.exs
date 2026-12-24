@@ -50,19 +50,6 @@ defmodule Allay.Servers.ModpackInstallTest do
     }
   end
 
-  defp await_install(server_id) do
-    Enum.reduce_while(1..500, nil, fn _attempt, _acc ->
-      case Repo.get!(Server, server_id) do
-        %Server{install_state: "installing"} ->
-          Process.sleep(20)
-          {:cont, nil}
-
-        server ->
-          {:halt, server}
-      end
-    end) || flunk("install did not finish")
-  end
-
   describe "a modpack from Modrinth" do
     test "creates the server at once and installs it in the background", ctx do
       stub_world(mrpack())
@@ -99,6 +86,20 @@ defmodule Allay.Servers.ModpackInstallTest do
 
       refute File.exists?(ModpackInstall.pack_path(server.id, ctx.data_dir))
       assert InstallProgress.get(server.id) == nil
+    end
+
+    test "a file the pack ships in its overrides wins over the download at its path", ctx do
+      stub_world(mrpack(overrides: [{~c"overrides/mods/server-mod.jar", "patched by the pack"}]))
+
+      {:ok, server} =
+        Servers.create_server(ctx.scope, attrs({:modpack, {:modrinth, "pack", "v2"}}),
+          data_dir: ctx.data_dir
+        )
+
+      installed = await_install(server.id)
+
+      assert File.read!(Path.join(installed.directory, "mods/server-mod.jar")) ==
+               "patched by the pack"
     end
 
     test "publishes progress and the final state on the server topic", ctx do
@@ -162,6 +163,18 @@ defmodule Allay.Servers.ModpackInstallTest do
                data_dir: ctx.data_dir
              ) == {:error, :modpack_not_found}
 
+      refute Repo.exists?(Server)
+    end
+
+    test "a version made only for a client is refused before the server exists", ctx do
+      stub_world(mrpack(), environment: "client_only")
+
+      assert {:error, {:invalid_modpack, message}} =
+               Servers.create_server(ctx.scope, attrs({:modpack, {:modrinth, "pack", "v2"}}),
+                 data_dir: ctx.data_dir
+               )
+
+      assert message =~ "client"
       refute Repo.exists?(Server)
     end
 

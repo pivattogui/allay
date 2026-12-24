@@ -6,6 +6,7 @@ import { FileUploader } from '@/components/files'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
+import { ModrinthIcon } from '@/components/shared/ModrinthIcon'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,7 +21,6 @@ import { cn } from '@/lib/utils'
 import type { InstalledPlugin, PluginChangeResult } from '@/types/plugin'
 import type { ServerStatus } from '@/types/server'
 import { PluginCatalogDialog } from './PluginCatalogDialog'
-import { PluginIcon } from './PluginIcon'
 
 interface PluginsPanelProps {
   serverId: string
@@ -235,7 +235,7 @@ function PluginRow({ plugin, isBusy, onToggle, onUpdate, onRemove }: PluginRowPr
     <TableRow>
       <TableCell className="max-w-[24rem]">
         <span className="flex min-w-0 items-center gap-3">
-          <PluginIcon iconUrl={plugin.project?.iconUrl} />
+          <ModrinthIcon iconUrl={plugin.project?.iconUrl} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className={cn('truncate font-medium', plugin.enabled ? 'text-text' : 'text-muted')}>
               {plugin.name}
