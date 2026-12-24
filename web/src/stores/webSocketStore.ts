@@ -2,6 +2,7 @@ import { type Channel as PhoenixChannel, Socket } from 'phoenix'
 import { create } from 'zustand'
 import { queryClient } from '../lib/queryClient'
 import { serverKeys } from '../lib/queryKeys'
+import type { InstallProgress } from '../types/modpack'
 import { useAuthStore } from './authStore'
 
 export interface LogEntry {
@@ -39,6 +40,8 @@ interface WebSocketState {
   isConnected: boolean
   currentSubscription: { serverId: string; channels: Channel[] } | null
   invalidationTimeoutId: ReturnType<typeof setTimeout> | null
+  /** The latest progress of each modpack install this client has heard about, by server id. */
+  installProgress: Record<string, InstallProgress>
 
   // Callbacks for consumers
   onLog: ((log: LogEntry) => void) | null
@@ -94,6 +97,7 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
   isConnected: false,
   currentSubscription: null,
   invalidationTimeoutId: null,
+  installProgress: {},
   onLog: null,
   onMetrics: null,
   onStatus: null,
@@ -143,6 +147,17 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
       }
     })
 
+    channel.on('install', (progress: InstallProgress) => {
+      const { [serverId]: _previous, ...others } = get().installProgress
+      if (progress.state === 'installing') {
+        set({ installProgress: { ...others, [serverId]: progress } })
+        return
+      }
+      // Ready or failed: the server row now says which, so refetch it.
+      set({ installProgress: others })
+      queryClient.invalidateQueries({ queryKey: serverKeys.all })
+    })
+
     channel.join().receive('ok', () => set({ isConnected: true }))
 
     set({ channel, currentSubscription: { serverId, channels } })
@@ -159,6 +174,6 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
   reset: () => {
     get().unsubscribe()
     get().socket?.disconnect()
-    set({ socket: null, isConnected: false })
+    set({ socket: null, isConnected: false, installProgress: {} })
   },
 }))

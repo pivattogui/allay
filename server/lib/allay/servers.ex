@@ -17,7 +17,10 @@ defmodule Allay.Servers do
   alias Allay.Servers.Files
   alias Allay.Servers.Icon
   alias Allay.Servers.Import
+  alias Allay.Servers.InstallProgress
   alias Allay.Servers.JavaGate
+  alias Allay.Servers.ModpackInstall
+  alias Allay.Servers.Modpacks
   alias Allay.Servers.OperationLock
   alias Allay.Servers.Plugins
   alias Allay.Servers.Provisioner
@@ -75,6 +78,45 @@ defmodule Allay.Servers do
       _not_accepted -> {:error, :eula_not_accepted}
     end
   end
+
+  @doc """
+  Installs a failed modpack server again, from the pack it was created from.
+  Returns `{:ok, server}` once the install is running in the background, or
+  `{:error, :install_not_failed}` for a server with no failed install.
+  `opts` accepts `:data_dir` (tests).
+  """
+  def retry_install(%Scope{} = scope, id, opts \\ []) do
+    with {:ok, server} <- get_server(scope, id),
+         :ok <- claim_failed_install(server) do
+      installing = %{server | install_state: "installing", install_error: nil}
+      {:ok, _task} = ModpackInstall.start(installing, data_dir: data_dir(opts))
+      {:ok, installing}
+    end
+  end
+
+  # A conditional update rather than the operation lock: the install task
+  # takes that lock itself, so holding it here would make the retry collide
+  # with its own install. Two concurrent retries cannot both claim the row.
+  defp claim_failed_install(%Server{id: id}) do
+    query = from s in Server, where: s.id == ^id and s.install_state == "failed"
+
+    case Repo.update_all(query, set: [install_state: "installing", install_error: nil]) do
+      {1, _rows} -> :ok
+      {0, _rows} -> {:error, :install_not_failed}
+    end
+  end
+
+  @doc "The progress of a modpack install that is running, or nil."
+  def install_progress(id), do: InstallProgress.get(id)
+
+  @doc "Searches Modrinth for modpacks a dedicated server can run."
+  def search_modpacks(%Scope{}, query), do: Modpacks.search(query)
+
+  @doc "Lists a Modrinth modpack's versions on a loader Allay installs."
+  def modpack_versions(%Scope{}, project_id), do: Modpacks.versions(project_id)
+
+  @doc "Reads the staged `.mrpack` upload `import_id`."
+  def read_modpack_upload(import_id, opts \\ []), do: Modpacks.read_upload(import_id, opts)
 
   @doc "Lists entries in a directory within a server's sandboxed filesystem."
   def list_entries(%Scope{} = scope, server_id, relative_path \\ "") do
@@ -452,11 +494,16 @@ defmodule Allay.Servers do
 
   defp start_server_locked(scope, id, opts) do
     with {:ok, server} <- get_server(scope, id),
+         :ok <- ensure_installed(server),
          {:ok, spec} <- RuntimeBridge.build_spec(server, opts),
          {:ok, _pid} <- Runtime.start_server(spec, opts[:env] || []) do
       {:ok, Runtime.status(id)}
     end
   end
+
+  defp ensure_installed(%Server{install_state: nil}), do: :ok
+  defp ensure_installed(%Server{install_state: "installing"}), do: {:error, :server_installing}
+  defp ensure_installed(%Server{install_state: "failed"}), do: {:error, :install_failed}
 
   @doc """
   Stops the server's running process gracefully.
@@ -608,6 +655,7 @@ defmodule Allay.Servers do
       Runtime.remove_instance(id)
       Runtime.forget_player_activity(id)
       File.rm_rf(server.directory)
+      File.rm(ModpackInstall.pack_path(server.id, data_dir(opts)))
       Backups.delete_server_archives(server.id, opts)
       cancel_pending_jobs(server.id)
       {:ok, _} = Repo.delete(server)
@@ -780,6 +828,10 @@ defmodule Allay.Servers do
 
   defp migration_type_atom("vanilla"), do: :vanilla
   defp migration_type_atom("paper"), do: :paper
+
+  defp data_dir(opts) do
+    Keyword.get(opts, :data_dir) || Application.fetch_env!(:allay, :data_dir)
+  end
 
   defp validate_command(command) when is_binary(command) do
     if String.trim(command) == "", do: {:error, :invalid_command}, else: :ok

@@ -9,6 +9,7 @@ import { useNow } from '@/hooks/useNow'
 import { useServerLifecycle } from '@/hooks/useServerLifecycle'
 import { formatMemoryMb, formatServerType, formatUptime } from '@/lib/format'
 import { serverPath } from '@/lib/serverRoutes'
+import { serverDisplayState } from '@/lib/serverState'
 import { cn } from '@/lib/utils'
 import type { Server } from '@/types/server'
 
@@ -77,7 +78,7 @@ function ServerRow({ server, secondsSinceFetch }: { server: Server; secondsSince
         </Link>
       </TableCell>
       <TableCell>
-        <StateChip state={server.status.state} />
+        <StateChip state={serverDisplayState(server)} />
       </TableCell>
       <TableCell className="whitespace-nowrap font-mono text-13 text-text-2">
         {formatServerType(server.type)} {server.version}
@@ -109,6 +110,8 @@ function ServerRow({ server, secondsSinceFetch }: { server: Server; secondsSince
 
 function LifecycleButton({ lifecycle, server }: { lifecycle: ReturnType<typeof useServerLifecycle>; server: Server }) {
   const serverName = server.name
+
+  if (server.install) return null
 
   if (lifecycle.isTransitioning) {
     return (

@@ -7,6 +7,7 @@ defmodule AllayWeb.ServerChannelTest do
   alias Allay.Accounts.Scope
   alias Allay.Runtime
   alias Allay.Runtime.{Event, MetricsSampler}
+  alias Allay.Servers.InstallProgress
   alias AllayWeb.ServerChannel
   alias AllayWeb.UserSocket
 
@@ -15,6 +16,29 @@ defmodule AllayWeb.ServerChannelTest do
     scope = Scope.for_user(user)
     socket = socket(UserSocket, "user_socket:#{user.id}", %{current_scope: scope})
     %{socket: socket}
+  end
+
+  describe "modpack install progress" do
+    test "a client joining mid-install gets the latest progress, then each update",
+         %{socket: socket} do
+      server = server_fixture()
+
+      InstallProgress.report(server.id, %{
+        state: :installing,
+        phase: :files,
+        message: "Downloading 3 files",
+        done: 1,
+        total: 3
+      })
+
+      assert {:ok, _reply, _socket} =
+               subscribe_and_join(socket, ServerChannel, "server:#{server.id}")
+
+      assert_push "install", %{state: "installing", phase: "files", done: 1, total: 3}
+
+      InstallProgress.report(server.id, %{state: :ready})
+      assert_push "install", %{state: "ready", phase: nil}
+    end
   end
 
   describe "join/3" do

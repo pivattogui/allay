@@ -45,6 +45,7 @@ describe('webSocketStore', () => {
       isConnected: false,
       currentSubscription: null,
       invalidationTimeoutId: null,
+      installProgress: {},
       onLog: null,
       onMetrics: null,
       onStatus: null,
@@ -83,6 +84,26 @@ describe('webSocketStore', () => {
     expect(invalidateQueries).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(500)
+    expect(invalidateQueries).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a modpack install progress, then refetches the server when it ends', () => {
+    useWebSocketStore.getState().subscribe('srv-1', ['status'])
+    const progress = { state: 'installing', phase: 'files', message: 'm', done: 2, total: 9, error: null }
+
+    channelHandlers.get('install')?.(progress)
+    expect(useWebSocketStore.getState().installProgress).toEqual({ 'srv-1': progress })
+    expect(invalidateQueries).not.toHaveBeenCalled()
+
+    channelHandlers.get('install')?.({
+      state: 'ready',
+      phase: null,
+      message: null,
+      done: null,
+      total: null,
+      error: null,
+    })
+    expect(useWebSocketStore.getState().installProgress).toEqual({})
     expect(invalidateQueries).toHaveBeenCalledTimes(1)
   })
 

@@ -8,6 +8,7 @@ import { IconSwap } from '@/components/ui/icon-swap'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useServerLifecycle } from '@/hooks/useServerLifecycle'
 import { formatMemoryMb, formatServerType } from '@/lib/format'
+import { serverDisplayState } from '@/lib/serverState'
 import { cn } from '@/lib/utils'
 import type { Server } from '@/types/server'
 import { ServerActionsMenu } from './ServerActionsMenu'
@@ -32,7 +33,7 @@ export function ServerHeader({ server, isStartPrimary }: ServerHeaderProps) {
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-4">
           <h1 className="min-w-0 truncate text-32 font-medium text-text">{server.name}</h1>
-          <StateChip state={server.status.state} className="mt-1" />
+          <StateChip state={serverDisplayState(server)} className="mt-1" />
         </div>
         <ul
           aria-label="Server details"

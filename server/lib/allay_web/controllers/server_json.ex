@@ -3,7 +3,9 @@ defmodule AllayWeb.ServerJSON do
   Wire serializer for server resources, byte-compatible with the legacy TS
   backend's camelCase shape. Reused by every controller that returns a server.
 
-  The wire row is the 21 persisted columns (camelCase) plus a `status` object.
+  The wire row is the persisted columns (camelCase), an `install` object while a
+  modpack installs or after it failed, the `modpack` it came from, and a
+  `status` object.
   `status` always carries `state`; `pid`, `uptime`, and `lastError` are omitted
   when nil (legacy optional-field parity).
   """
@@ -20,7 +22,7 @@ defmodule AllayWeb.ServerJSON do
     %{server: server(%{server: server, status: status})}
   end
 
-  @doc "Renders one server's wire map (the 21-field row + status object)."
+  @doc "Renders one server's wire map (the row, install, modpack and status)."
   def server(%{server: %Server{} = server, status: status}) do
     %{
       id: server.id,
@@ -43,9 +45,30 @@ defmodule AllayWeb.ServerJSON do
       rconPort: server.rcon_port,
       # rcon_password never crosses the API boundary — it is a secret
       # between the panel and the Java process on localhost.
+      install: install(server),
+      modpack: modpack(server.modpack),
       status: status(status),
       createdAt: DateTime.to_iso8601(server.inserted_at),
       updatedAt: DateTime.to_iso8601(server.updated_at)
+    }
+  end
+
+  # Ready servers carry no install object; progress travels on the channel.
+  defp install(%Server{install_state: nil}), do: nil
+
+  defp install(%Server{install_state: state, install_error: error}),
+    do: %{state: state, error: error}
+
+  defp modpack(nil), do: nil
+
+  defp modpack(modpack) do
+    %{
+      source: modpack["source"],
+      name: modpack["name"],
+      versionNumber: modpack["version_number"],
+      projectId: modpack["project_id"],
+      slug: modpack["slug"],
+      iconUrl: modpack["icon_url"]
     }
   end
 

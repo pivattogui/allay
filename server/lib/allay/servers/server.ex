@@ -32,6 +32,9 @@ defmodule Allay.Servers.Server do
     field :restart_schedule, :string
     field :rcon_port, :integer
     field :rcon_password, :string
+    field :install_state, :string
+    field :install_error, :string
+    field :modpack, :map
 
     timestamps(type: :utc_datetime)
   end

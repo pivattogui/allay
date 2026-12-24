@@ -102,6 +102,42 @@ defmodule Allay.Minecraft.JavaRuntimeTest do
       refute runtimes[21] =~ "jdks2"
     end
 
+    test "a shim is recorded as the installation it ran", %{base: base} do
+      fake_jdk!(base, "temurin-25", :stderr, "25.0.2")
+      installation = Path.join([base, "temurin-25"])
+
+      shims = Path.join(base, "shims")
+      bin = Path.join([shims, "asdf", "bin"])
+      File.mkdir_p!(bin)
+      shim = Path.join(bin, "java")
+
+      File.write!(shim, """
+      #!/bin/sh
+      echo '    java.home = #{installation}' >&2
+      echo 'openjdk version "25.0.2"' >&2
+      """)
+
+      File.chmod!(shim, 0o755)
+
+      assert JavaRuntime.discover([shims]) == %{25 => Path.join([installation, "bin", "java"])}
+    end
+
+    test "keeps the probed path when java.home has no binary", %{base: base} do
+      bin = Path.join([base, "odd-jdk", "bin"])
+      File.mkdir_p!(bin)
+      java = Path.join(bin, "java")
+
+      File.write!(java, """
+      #!/bin/sh
+      echo '    java.home = /nowhere' >&2
+      echo 'openjdk version "21.0.1"' >&2
+      """)
+
+      File.chmod!(java, 0o755)
+
+      assert JavaRuntime.discover([base]) == %{21 => java}
+    end
+
     test "executable java emitting garbage is ignored", %{base: base} do
       bin = Path.join([base, "garbage-jdk", "bin"])
       File.mkdir_p!(bin)
