@@ -51,6 +51,7 @@ defmodule Allay.Servers.JavaGate do
   end
 
   defp type_atom(type) when is_atom(type), do: type
-  defp type_atom("vanilla"), do: :vanilla
   defp type_atom("paper"), do: :paper
+  # A mod loader runs on the Java its Minecraft version requires.
+  defp type_atom(_vanilla_or_loader), do: :vanilla
 end

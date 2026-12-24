@@ -70,6 +70,7 @@ defmodule Allay.Servers.Provisioner do
     with {:ok, _} <- validate(changeset),
          {:ok, properties} <- InitialProperties.validate(property_attrs),
          type = Map.fetch!(changeset.changes, :type),
+         :ok <- ensure_downloadable_type(type),
          version = Map.fetch!(changeset.changes, :version),
          {:ok, seed} <- resolve_source(scope, source, opts),
          :ok <- ensure_downgrade_confirmed(seed, version, opts),
@@ -89,6 +90,11 @@ defmodule Allay.Servers.Provisioner do
       |> discard_import_session(seed, opts)
     end
   end
+
+  # These sources install Vanilla or Paper from their download APIs; a mod
+  # loader server only comes from a modpack.
+  defp ensure_downloadable_type(type) when type in ["vanilla", "paper"], do: :ok
+  defp ensure_downloadable_type(_loader_type), do: {:error, :invalid_server_type}
 
   defp validate(%Ecto.Changeset{valid?: true} = changeset), do: {:ok, changeset}
   defp validate(%Ecto.Changeset{} = changeset), do: {:error, changeset}

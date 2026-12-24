@@ -6,7 +6,7 @@ defmodule AllayWeb.ServerJSONTest do
   alias AllayWeb.ServerJSON
 
   @wire_keys ~w(
-    id name type version port ramMinMb ramMaxMb javaVersion directory
+    id name type version loaderVersion port ramMinMb ramMaxMb javaVersion directory
     autoStart autoRestart restartLimit iconPath jvmArgs javaPath
     restartSchedule rconPort status createdAt updatedAt
   )a

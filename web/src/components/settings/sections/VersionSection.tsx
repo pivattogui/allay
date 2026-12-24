@@ -22,6 +22,7 @@ import { type ServerConfig, useUpdateServerConfig } from '@/hooks/useServerConfi
 import { useVersionMigration } from '@/hooks/useVersionMigration'
 import { formatServerType } from '@/lib/format'
 import { isDowngrade } from '@/lib/minecraftVersion'
+import { isModLoaderType } from '@/lib/serverSoftware'
 import { SettingsGroup } from '../SettingsControls'
 
 interface VersionSectionProps {
@@ -31,7 +32,8 @@ interface VersionSectionProps {
 }
 
 export function VersionSection({ serverId, config, isRunning }: VersionSectionProps) {
-  const [selectedType, setSelectedType] = useState<'vanilla' | 'paper'>(config.type)
+  const isModded = isModLoaderType(config.type)
+  const [selectedType, setSelectedType] = useState<'vanilla' | 'paper'>(config.type === 'paper' ? 'paper' : 'vanilla')
   const [selectedVersion, setSelectedVersion] = useState(config.version)
   const [selectedJava, setSelectedJava] = useState(config.javaPath || '')
   const [showMigrationDialog, setShowMigrationDialog] = useState(false)
@@ -40,7 +42,12 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
 
   const { data: javaVersions = [], isLoading: loadingJava } = useJavaVersions()
   const refreshJava = useRefreshJavaVersions()
-  const { data: versions = [], isLoading: loadingVersions, isError: versionsError } = useMinecraftVersions(selectedType)
+  // A modded server has no migration to offer, so it lists no versions.
+  const {
+    data: versions = [],
+    isLoading: loadingVersions,
+    isError: versionsError,
+  } = useMinecraftVersions(isModded ? '' : selectedType)
   const migrate = useVersionMigration(serverId)
   const updateConfig = useUpdateServerConfig(serverId)
 
@@ -82,87 +89,111 @@ export function VersionSection({ serverId, config, isRunning }: VersionSectionPr
 
   return (
     <div className="flex flex-col gap-10">
-      <SettingsGroup
-        title="Change Server Version"
-        description={
-          <>
-            Currently{' '}
-            <span className="font-mono text-text-2">
-              {formatServerType(config.type)} {config.version}
-            </span>
-            . A backup is created before the switch.
-          </>
-        }
-      >
-        {isRunning && (
-          <p className="flex items-center gap-2 rounded-card border border-border bg-raised px-4 py-3 text-13 text-text">
-            <Icon glyph={TriangleAlert} className="text-text-2" />
-            Server must be stopped before migrating to a new version
-          </p>
-        )}
+      {isModded ? (
+        <SettingsGroup
+          title="Server Version"
+          description="The loader and Minecraft version its modpack was built for. Its mods only load on these, so the server keeps them."
+        >
+          <dl className="grid grid-cols-2 gap-4 sm:max-w-[28rem]">
+            <div className="flex flex-col gap-1">
+              <dt className="text-13 text-muted">Loader</dt>
+              <dd className="font-mono text-14 text-text">
+                {formatServerType(config.type)} {config.loaderVersion}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1">
+              <dt className="text-13 text-muted">Minecraft</dt>
+              <dd className="font-mono text-14 text-text">{config.version}</dd>
+            </div>
+          </dl>
+        </SettingsGroup>
+      ) : (
+        <SettingsGroup
+          title="Change Server Version"
+          description={
+            <>
+              Currently{' '}
+              <span className="font-mono text-text-2">
+                {formatServerType(config.type)} {config.version}
+              </span>
+              . A backup is created before the switch.
+            </>
+          }
+        >
+          {isRunning && (
+            <p className="flex items-center gap-2 rounded-card border border-border bg-raised px-4 py-3 text-13 text-text">
+              <Icon glyph={TriangleAlert} className="text-text-2" />
+              Server must be stopped before migrating to a new version
+            </p>
+          )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-          <Field label="Server Type" htmlFor="migration-type">
-            <Select
-              value={selectedType}
-              onValueChange={(v) => {
-                setSelectedType(v as 'vanilla' | 'paper')
-                setSelectedVersion('')
-              }}
-              disabled={isRunning}
-            >
-              <SelectTrigger id="migration-type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="vanilla">Vanilla</SelectItem>
-                <SelectItem value="paper">Paper</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+            <Field label="Server Type" htmlFor="migration-type">
+              <Select
+                value={selectedType}
+                onValueChange={(v) => {
+                  setSelectedType(v as 'vanilla' | 'paper')
+                  setSelectedVersion('')
+                }}
+                disabled={isRunning}
+              >
+                <SelectTrigger id="migration-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="vanilla">Vanilla</SelectItem>
+                  <SelectItem value="paper">Paper</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
 
-          <Field label="Version" htmlFor="migration-version">
-            <Select value={selectedVersion} onValueChange={setSelectedVersion} disabled={isRunning || loadingVersions}>
-              <SelectTrigger id="migration-version" isMono>
-                <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
-              </SelectTrigger>
-              <SelectContent>
-                {loadingVersions ? (
-                  <SelectItem value="_loading" disabled>
-                    Loading versions...
-                  </SelectItem>
-                ) : versionsError ? (
-                  <SelectItem value="_error" disabled>
-                    Failed to load versions
-                  </SelectItem>
-                ) : versions.length === 0 ? (
-                  <SelectItem value="_empty" disabled>
-                    No versions available
-                  </SelectItem>
-                ) : (
-                  versions.slice(0, 20).map((v) => (
-                    <SelectItem key={v} value={v} isMono>
-                      {v}
+            <Field label="Version" htmlFor="migration-version">
+              <Select
+                value={selectedVersion}
+                onValueChange={setSelectedVersion}
+                disabled={isRunning || loadingVersions}
+              >
+                <SelectTrigger id="migration-version" isMono>
+                  <SelectValue placeholder={loadingVersions ? 'Loading...' : 'Select version'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {loadingVersions ? (
+                    <SelectItem value="_loading" disabled>
+                      Loading versions...
                     </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
+                  ) : versionsError ? (
+                    <SelectItem value="_error" disabled>
+                      Failed to load versions
+                    </SelectItem>
+                  ) : versions.length === 0 ? (
+                    <SelectItem value="_empty" disabled>
+                      No versions available
+                    </SelectItem>
+                  ) : (
+                    versions.slice(0, 20).map((v) => (
+                      <SelectItem key={v} value={v} isMono>
+                        {v}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
 
-        <div>
-          <Button
-            variant="primary"
-            size="lg"
-            icon={ArrowRightLeft}
-            onClick={() => setShowMigrationDialog(true)}
-            disabled={!hasVersionChange || !selectedVersion || isRunning}
-          >
-            Migrate Version
-          </Button>
-        </div>
-      </SettingsGroup>
+          <div>
+            <Button
+              variant="primary"
+              size="lg"
+              icon={ArrowRightLeft}
+              onClick={() => setShowMigrationDialog(true)}
+              disabled={!hasVersionChange || !selectedVersion || isRunning}
+            >
+              Migrate Version
+            </Button>
+          </div>
+        </SettingsGroup>
+      )}
 
       <SettingsGroup title="Java Runtime" description="Select a detected Java version or enter a custom path">
         <div className="flex gap-2">

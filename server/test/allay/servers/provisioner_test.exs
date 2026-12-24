@@ -162,6 +162,15 @@ defmodule Allay.Servers.ProvisionerTest do
   end
 
   describe "provision/3 failures" do
+    test "a mod loader server only comes from a modpack", %{data_dir: data_dir} do
+      attrs = valid_attrs(%{type: "fabric", loader_version: "0.16.10"})
+
+      assert {:error, :invalid_server_type} =
+               Provisioner.provision(scope(), attrs, data_dir: data_dir)
+
+      refute File.exists?(Path.join(data_dir, "servers"))
+    end
+
     test "jar download failure (500) returns :provision_failed and creates no server dir",
          %{data_dir: data_dir} do
       stub_minecraft(jar_status: 500)

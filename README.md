@@ -37,7 +37,7 @@ docker compose up -d
 Open <http://localhost:8080>, create the administrator account, then create a server, accept the Minecraft EULA and press **Start**. Players connect to `<host>:25565`.
 
 > [!TIP]
-> Java comes inside the image. Allay ships Temurin 21 and 25 and checks which one a Minecraft version needs before provisioning it, so the host only needs Docker.
+> Java comes inside the image. Allay ships Temurin 8, 17, 21 and 25 and checks which one a Minecraft version needs before provisioning it, so the host only needs Docker.
 
 ## Features
 

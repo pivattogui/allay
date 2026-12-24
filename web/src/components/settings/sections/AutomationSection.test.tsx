@@ -24,6 +24,7 @@ function makeConfig(restartSchedule: string | null): ServerConfig {
     name: 'Survival',
     type: 'vanilla',
     version: '1.21.11',
+    loaderVersion: null,
     port: 25565,
     ramMinMb: 1024,
     ramMaxMb: 2048,

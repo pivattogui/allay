@@ -4,8 +4,9 @@ import { api } from '@/lib/api'
 export interface ServerConfig {
   id: string
   name: string
-  type: 'vanilla' | 'paper'
+  type: 'vanilla' | 'paper' | 'fabric' | 'forge' | 'neoforge'
   version: string
+  loaderVersion: string | null
   port: number
   ramMinMb: number
   ramMaxMb: number
