@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchModpackVersions, retryInstall, searchModpacks, uploadModpack } from '../lib/api'
 import { modpackKeys, serverKeys } from '../lib/queryKeys'
+import { useWebSocketStore } from '../stores'
 
 /** Modrinth modpacks a dedicated server can run: the first page for `query`. */
 export function useModpackSearch(query: string) {
@@ -29,6 +30,8 @@ export function useRetryInstall(serverId: string) {
 
   return useMutation({
     mutationFn: () => retryInstall(serverId),
+    // The failed attempt's last step would otherwise show until the new attempt reports.
+    onMutate: () => useWebSocketStore.getState().clearInstallProgress(serverId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: serverKeys.all }),
   })
 }

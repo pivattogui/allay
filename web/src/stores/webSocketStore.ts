@@ -51,6 +51,8 @@ interface WebSocketState {
   // Actions
   subscribe: (serverId: string, channels: Channel[]) => void
   unsubscribe: () => void
+  /** Forgets a server's install progress, so a retried install starts from its first step. */
+  clearInstallProgress: (serverId: string) => void
   reset: () => void
   setCallbacks: (callbacks: {
     onLog?: (log: LogEntry) => void
@@ -148,13 +150,12 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
     })
 
     channel.on('install', (progress: InstallProgress) => {
-      const { [serverId]: _previous, ...others } = get().installProgress
       if (progress.state === 'installing') {
-        set({ installProgress: { ...others, [serverId]: progress } })
+        set({ installProgress: { ...get().installProgress, [serverId]: progress } })
         return
       }
-      // Ready or failed: the server row now says which, so refetch it.
-      set({ installProgress: others })
+      // Ready or failed: the server row now says which, so refetch it. The last step stays
+      // until the row arrives; without it the panel would fall back to the first step meanwhile.
       queryClient.invalidateQueries({ queryKey: serverKeys.all })
     })
 
@@ -169,6 +170,11 @@ export const useWebSocketStore = create<WebSocketState>()((set, get) => ({
       channel.leave()
     }
     set({ channel: null, currentSubscription: null })
+  },
+
+  clearInstallProgress: (serverId: string) => {
+    const { [serverId]: _cleared, ...others } = get().installProgress
+    set({ installProgress: others })
   },
 
   reset: () => {
