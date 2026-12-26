@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { InstalledPlugin, PluginList, PluginSearchHit } from '@/types/plugin'
 import type { ServerStatus } from '@/types/server'
 import { PluginsPanel } from './PluginsPanel'
@@ -58,7 +59,9 @@ function renderPanel(serverState: ServerStatus['state'] = 'stopped') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <PluginsPanel serverId="server-1" serverVersion="1.21.4" serverState={serverState} />
+      <TooltipProvider>
+        <PluginsPanel serverId="server-1" serverVersion="1.21.4" serverState={serverState} />
+      </TooltipProvider>
     </QueryClientProvider>,
   )
 }
@@ -78,6 +81,7 @@ describe('PluginsPanel', () => {
     const rows = screen.getAllByRole('row').slice(1)
     expect(within(rows[0]).getByText('LuckPerms')).toBeInTheDocument()
     expect(within(rows[0]).getByText('5.5.0')).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent('Update available: 5.5.95')
     expect(within(rows[0]).getByText('Modrinth')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Uploaded')).toBeInTheDocument()
     expect(within(rows[1]).getByText('—')).toBeInTheDocument()
@@ -88,7 +92,7 @@ describe('PluginsPanel', () => {
     updatePlugin.mockResolvedValue({ installed: ['LuckPerms-5.5.95.jar'], needsRestart: false })
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update to 5.5.95' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update LuckPerms to 5.5.95' }))
 
     await vi.waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('LuckPerms-5.5.0.jar'))
     await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Updated LuckPerms to 5.5.95'))

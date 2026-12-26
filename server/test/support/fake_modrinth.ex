@@ -87,13 +87,15 @@ defmodule Allay.FakeModrinth do
   end
 
   defp route(%{method: "POST", request_path: "/v2/version_files/update"} = conn, catalog) do
-    {conn, %{"hashes" => hashes, "loaders" => loaders, "game_versions" => game_versions}} =
+    {conn, %{"hashes" => hashes, "loaders" => loaders, "game_versions" => game_versions} = body} =
       read_json(conn)
+
+    version_types = Map.get(body, "version_types", ~w(release beta alpha))
 
     latest =
       for hash <- hashes,
           current = by_hash(catalog, hash),
-          newest = newest(catalog, current["project_id"], loaders, game_versions),
+          newest = newest(catalog, current["project_id"], loaders, game_versions, version_types),
           into: %{},
           do: {hash, public(newest)}
 
@@ -159,9 +161,12 @@ defmodule Allay.FakeModrinth do
 
   defp by_hash(catalog, hash), do: Enum.find(catalog.versions, &(sha512(&1["bytes"]) == hash))
 
-  defp newest(catalog, project_id, loaders, game_versions) do
+  defp newest(catalog, project_id, loaders, game_versions, version_types) do
     catalog.versions
-    |> Enum.filter(&(&1["project_id"] == project_id and compatible?(&1, loaders, game_versions)))
+    |> Enum.filter(fn version ->
+      version["project_id"] == project_id and version["version_type"] in version_types and
+        compatible?(version, loaders, game_versions)
+    end)
     |> Enum.max_by(& &1["date_published"], fn -> nil end)
   end
 

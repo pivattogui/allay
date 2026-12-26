@@ -212,8 +212,7 @@ defmodule Allay.Servers.Plugins do
 
   defp identify(jars, game_version) do
     with {:ok, current} <- Modrinth.versions_from_hashes(Enum.map(jars, & &1.sha512)),
-         {:ok, latest} <-
-           Modrinth.latest_versions_from_hashes(Map.keys(current), @loaders, [game_version]),
+         {:ok, latest} <- latest_versions(current, game_version),
          {:ok, projects} <- current |> project_ids() |> Modrinth.projects() do
       {%{current: current, latest: latest, projects: Map.new(projects, &{&1["id"], &1})}, true}
     else
@@ -276,13 +275,31 @@ defmodule Allay.Servers.Plugins do
   end
 
   defp newest_after(%{sha512: sha512, version: version}, game_version) do
-    case Modrinth.latest_versions_from_hashes([sha512], @loaders, [game_version]) do
+    case latest_versions(%{sha512 => version}, game_version) do
       {:ok, latest_by_hash} ->
         latest = latest_by_hash[sha512]
         if newer(version, latest), do: {:ok, latest}, else: {:error, :plugin_up_to_date}
 
       {:error, reason} ->
         {:error, {:catalog_unavailable, reason}}
+    end
+  end
+
+  # An update keeps a jar on its channel, as an install prefers a release: a
+  # release is offered newer releases only, a beta or alpha any newer build.
+  defp latest_versions(current_by_hash, game_version) do
+    current_by_hash
+    |> Enum.group_by(fn {_hash, version} -> update_channel(version) end, fn {hash, _} -> hash end)
+    |> Enum.reduce_while({:ok, %{}}, &merge_latest(&1, &2, game_version))
+  end
+
+  defp update_channel(%{"version_type" => "release"}), do: ["release"]
+  defp update_channel(_version), do: ["release", "beta", "alpha"]
+
+  defp merge_latest({version_types, hashes}, {:ok, latest}, game_version) do
+    case Modrinth.latest_versions_from_hashes(hashes, @loaders, [game_version], version_types) do
+      {:ok, found} -> {:cont, {:ok, Map.merge(latest, found)}}
+      {:error, _reason} = error -> {:halt, error}
     end
   end
 

@@ -14,6 +14,7 @@ import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '@/components/ui/table'
+import { Tooltip } from '@/components/ui/tooltip'
 import { usePlugins, useRemovePlugin, useSetPluginEnabled, useUpdatePlugin } from '@/hooks/usePlugins'
 import { useRestartServer } from '@/hooks/useServerActions'
 import { serverKeys } from '@/lib/queryKeys'
@@ -246,6 +247,13 @@ function PluginRow({ plugin, isBusy, onToggle, onUpdate, onRemove }: PluginRowPr
       </TableCell>
       <TableCell className="max-w-[10rem]">
         <span className="block truncate font-mono text-13 text-text-2">{plugin.version ?? '—'}</span>
+        {plugin.update && (
+          <span className="block truncate font-mono text-12 text-text" title={plugin.update.versionNumber}>
+            <span aria-hidden="true">→ </span>
+            <span className="sr-only">Update available: </span>
+            {plugin.update.versionNumber}
+          </span>
+        )}
       </TableCell>
       <TableCell>
         <Chip>{plugin.project ? 'Modrinth' : 'Uploaded'}</Chip>
@@ -260,10 +268,18 @@ function PluginRow({ plugin, isBusy, onToggle, onUpdate, onRemove }: PluginRowPr
       </TableCell>
       <TableCell className="w-px">
         <div className="flex items-center justify-end gap-1">
+          {/* The newer version sits in the Version column, so the table still fits at 1280 px. */}
           {plugin.update && (
-            <Button variant="ghost" icon={CircleArrowUp} onClick={onUpdate} isLoading={isBusy}>
-              Update to <span className="font-mono text-13">{plugin.update.versionNumber}</span>
-            </Button>
+            <Tooltip content={`Update to ${plugin.update.versionNumber}`}>
+              <Button
+                variant="ghost"
+                size="icon"
+                icon={CircleArrowUp}
+                onClick={onUpdate}
+                isLoading={isBusy}
+                aria-label={`Update ${plugin.name} to ${plugin.update.versionNumber}`}
+              />
+            </Tooltip>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

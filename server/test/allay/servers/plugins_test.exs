@@ -49,6 +49,18 @@ defmodule Allay.Servers.PluginsTest do
     Enum.find(catalog.versions, &(&1["id"] == version_id))["bytes"]
   end
 
+  defp with_beta(catalog, version_id, version_number, published) do
+    bytes = FakeModrinth.plugin_jar("name: LuckPerms\nversion: #{version_number}\n")
+
+    beta =
+      FakeModrinth.version(version_id, "lp", version_number, bytes,
+        type: "beta",
+        published: published
+      )
+
+    update_in(catalog.versions, &[beta | &1])
+  end
+
   describe "list_plugins/2" do
     test "identifies jars on Modrinth, reads descriptors and offers updates", ctx do
       catalog = catalog()
@@ -176,21 +188,7 @@ defmodule Allay.Servers.PluginsTest do
     end
 
     test "prefers a release over a newer beta", ctx do
-      catalog = catalog()
-      beta = FakeModrinth.plugin_jar("name: LuckPerms\nversion: 2.0-beta\n")
-
-      catalog =
-        update_in(catalog.versions, fn versions ->
-          [
-            FakeModrinth.version("lp-20b", "lp", "2.0-beta", beta,
-              type: "beta",
-              published: "2026-03-01T00:00:00Z"
-            )
-            | versions
-          ]
-        end)
-
-      FakeModrinth.stub(catalog)
+      catalog() |> with_beta("lp-20b", "2.0-beta", "2026-03-01T00:00:00Z") |> FakeModrinth.stub()
 
       assert {:ok, %{installed: ["lp-1.1.jar" | _dependencies]}} =
                Servers.install_plugin(ctx.scope, ctx.server.id, "lp")
@@ -293,6 +291,31 @@ defmodule Allay.Servers.PluginsTest do
 
       assert ctx.plugins_dir |> File.ls!() |> Enum.sort() ==
                ["lp-1.1.jar.disabled", "vault-1.7.jar"]
+    end
+
+    test "offers a release newer releases only, not a newer beta", ctx do
+      catalog = with_beta(catalog(), "lp-20b", "2.0-beta", "2026-03-01T00:00:00Z")
+      File.write!(Path.join(ctx.plugins_dir, "lp-1.0.jar"), bytes_of(catalog, "lp-10"))
+      FakeModrinth.stub(catalog)
+
+      assert {:ok, %{plugins: [luckperms]}} = Servers.list_plugins(ctx.scope, ctx.server.id)
+      assert luckperms.update == %{version_id: "lp-11", version_number: "1.1"}
+
+      assert {:ok, %{installed: ["lp-1.1.jar" | _dependencies]}} =
+               Servers.update_plugin(ctx.scope, ctx.server.id, "lp-1.0.jar")
+    end
+
+    test "offers a beta the newest build", ctx do
+      catalog =
+        catalog()
+        |> with_beta("lp-20b", "2.0-beta", "2026-03-01T00:00:00Z")
+        |> with_beta("lp-21b", "2.1-beta", "2026-04-01T00:00:00Z")
+
+      File.write!(Path.join(ctx.plugins_dir, "lp-2.0-beta.jar"), bytes_of(catalog, "lp-20b"))
+      FakeModrinth.stub(catalog)
+
+      assert {:ok, %{installed: ["lp-2.1-beta.jar"]}} =
+               Servers.update_plugin(ctx.scope, ctx.server.id, "lp-2.0-beta.jar")
     end
 
     test "reports an up-to-date or unpublished jar", ctx do

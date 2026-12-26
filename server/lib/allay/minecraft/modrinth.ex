@@ -63,16 +63,18 @@ defmodule Allay.Minecraft.Modrinth do
 
   @doc """
   Maps sha512s to the newest version of the same project that supports any
-  of `loaders` and `game_versions`.
+  of `loaders` and `game_versions`, among the `version_types` given
+  (`"release"`, `"beta"`, `"alpha"`).
   """
-  def latest_versions_from_hashes([], _loaders, _game_versions), do: {:ok, %{}}
+  def latest_versions_from_hashes([], _loaders, _game_versions, _version_types), do: {:ok, %{}}
 
-  def latest_versions_from_hashes(sha512s, loaders, game_versions) do
+  def latest_versions_from_hashes(sha512s, loaders, game_versions, version_types) do
     post("/version_files/update", %{
       hashes: sha512s,
       algorithm: "sha512",
       loaders: loaders,
-      game_versions: game_versions
+      game_versions: game_versions,
+      version_types: version_types
     })
   end
 

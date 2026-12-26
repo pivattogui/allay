@@ -91,10 +91,11 @@ defmodule Allay.Minecraft.ModrinthTest do
     assert conn.request_path == "/v2/version/abc%2F..%2F..%2Fuser"
   end
 
-  test "hash lookups post the hashes, loaders and game versions" do
+  test "hash lookups post the hashes, loaders, game versions and version types" do
     stub(&Req.Test.json(&1, %{}))
 
-    assert {:ok, %{}} = Modrinth.latest_versions_from_hashes(["aa"], ["paper"], ["1.21.4"])
+    assert {:ok, %{}} =
+             Modrinth.latest_versions_from_hashes(["aa"], ["paper"], ["1.21.4"], ["release"])
 
     assert_received {:request, conn, body}
     assert conn.method == "POST"
@@ -104,7 +105,8 @@ defmodule Allay.Minecraft.ModrinthTest do
              "hashes" => ["aa"],
              "algorithm" => "sha512",
              "loaders" => ["paper"],
-             "game_versions" => ["1.21.4"]
+             "game_versions" => ["1.21.4"],
+             "version_types" => ["release"]
            }
   end
 
@@ -112,7 +114,10 @@ defmodule Allay.Minecraft.ModrinthTest do
     stub(fn _conn -> raise "no request expected" end)
 
     assert Modrinth.versions_from_hashes([]) == {:ok, %{}}
-    assert Modrinth.latest_versions_from_hashes([], ["paper"], ["1.21.4"]) == {:ok, %{}}
+
+    assert Modrinth.latest_versions_from_hashes([], ["paper"], ["1.21.4"], ["release"]) ==
+             {:ok, %{}}
+
     assert Modrinth.projects([]) == {:ok, []}
   end
 
