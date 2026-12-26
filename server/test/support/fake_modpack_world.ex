@@ -1,9 +1,10 @@
 defmodule Allay.FakeModpackWorld do
   @moduledoc """
   What a modpack install talks to, faked for tests: Mojang's metadata (for
-  the Java gate), Modrinth's API and CDN serving one NeoForge pack
-  (project `pack`, version `v2`), and NeoForge's Maven serving an
-  "installer" that `fake_installer_java.sh` runs as a shell script.
+  the Java gate), Modrinth's API and CDN serving one pack (project `pack`,
+  version `v2`), NeoForge's Maven serving an "installer" that
+  `fake_installer_java.sh` runs as a shell script, and Fabric Meta serving
+  Fabric's launcher.
 
   Stubs go through `Req.Test`; the install runs in a supervised task, so
   tests set `Req.Test.set_req_test_to_shared/0`.
@@ -37,19 +38,21 @@ defmodule Allay.FakeModpackWorld do
   end
 
   @doc """
-  A NeoForge pack listing one server mod and one client-only mod. `opts`:
-  `:mod_sha512` (to publish a wrong digest) and `:overrides`, more
-  `{zip_path, content}` entries for the pack.
+  A pack listing one server mod and one client-only mod. `opts`: `:loader`
+  (its index dependency, NeoForge 21.1.268 unless given), `:mod_sha512` (to
+  publish a wrong digest) and `:overrides`, more `{zip_path, content}`
+  entries for the pack.
   """
   def mrpack(opts \\ []) do
     mod_sha512 = Keyword.get(opts, :mod_sha512, @mod_sha512)
+    loader = Keyword.get(opts, :loader, {"neoforge", "21.1.268"})
 
     index = %{
       "formatVersion" => 1,
       "game" => "minecraft",
       "versionId" => "2.0.0",
       "name" => "Test Pack",
-      "dependencies" => %{"minecraft" => "1.21.1", "neoforge" => "21.1.268"},
+      "dependencies" => Map.new([{"minecraft", "1.21.1"}, loader]),
       "files" => [
         %{
           "path" => "mods/server-mod.jar",
@@ -148,6 +151,12 @@ defmodule Allay.FakeModpackWorld do
 
   defp route(conn, {"cdn.modrinth.com", "/data/mod/server-mod.jar"}, _world),
     do: Plug.Conn.send_resp(conn, 200, @mod_bytes)
+
+  defp route(conn, {"meta.fabricmc.net", "/v2/versions/installer"}, _world),
+    do: Req.Test.json(conn, [%{"version" => "1.0.1", "stable" => true}])
+
+  defp route(conn, {"meta.fabricmc.net", _launcher_path}, _world),
+    do: Plug.Conn.send_resp(conn, 200, "fabric launcher")
 
   defp route(conn, {"maven.neoforged.net", path}, world) do
     if String.ends_with?(path, ".sha1"),

@@ -51,6 +51,37 @@ defmodule Allay.Minecraft.ModrinthTest do
     assert conn.query_params["include_changelog"] == "false"
   end
 
+  test "project_versions leaves out an empty game version filter" do
+    stub(&Req.Test.json(&1, []))
+
+    assert {:ok, []} = Modrinth.project_versions("pack", ["fabric"], [])
+
+    assert_received {:request, conn, ""}
+    assert conn.query_params["loaders"] == ~s(["fabric"])
+    refute Map.has_key?(conn.query_params, "game_versions")
+  end
+
+  test "project, version and projects read their endpoints" do
+    stub(&Req.Test.json(&1, %{"path" => &1.request_path, "ids" => &1.query_params["ids"]}))
+
+    assert {:ok, %{"path" => "/v2/project/adrenaline"}} = Modrinth.project("adrenaline")
+    assert {:ok, %{"path" => "/v2/version/v2"}} = Modrinth.version("v2")
+
+    assert {:ok, %{"path" => "/v2/projects", "ids" => ~s(["a","b"])}} =
+             Modrinth.projects(["a", "b"])
+  end
+
+  test "versions_from_hashes posts the sha512s" do
+    stub(&Req.Test.json(&1, %{"aa" => %{"id" => "v1"}}))
+
+    assert {:ok, %{"aa" => %{"id" => "v1"}}} = Modrinth.versions_from_hashes(["aa"])
+
+    assert_received {:request, conn, body}
+    assert conn.method == "POST"
+    assert conn.request_path == "/v2/version_files"
+    assert Jason.decode!(body) == %{"hashes" => ["aa"], "algorithm" => "sha512"}
+  end
+
   test "an id cannot reach another endpoint" do
     stub(&Req.Test.json(&1, %{}))
 

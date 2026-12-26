@@ -228,6 +228,25 @@ defmodule Allay.Servers.ModpackInstallTest do
       assert %Server{install_state: nil} = await_install(server.id)
     end
 
+    test "installs a Fabric pack with Fabric's launcher as server.jar", ctx do
+      fabric_pack = mrpack(loader: {"fabric-loader", "0.16.10"})
+      stub_world(fabric_pack)
+
+      {:ok, import_id} =
+        Session.create({:binary, fabric_pack}, "pack.mrpack", data_dir: ctx.data_dir)
+
+      assert {:ok, %Server{type: "fabric", loader_version: "0.16.10"} = server} =
+               Servers.create_server(ctx.scope, attrs({:modpack, {:upload, import_id}}),
+                 data_dir: ctx.data_dir
+               )
+
+      installed = await_install(server.id)
+      assert installed.install_state == nil
+      assert File.read!(Path.join(installed.directory, "server.jar")) == "fabric launcher"
+      assert File.read!(Path.join(installed.directory, "mods/server-mod.jar")) == @mod_bytes
+      assert File.read!(Path.join(installed.directory, "config/pack.toml")) == "from overrides"
+    end
+
     test "a pack that is not a .mrpack is refused before the server exists", ctx do
       {:ok, import_id} =
         Session.create({:binary, "not a zip"}, "pack.mrpack", data_dir: ctx.data_dir)
