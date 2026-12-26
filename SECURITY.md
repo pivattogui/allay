@@ -23,4 +23,4 @@ Allay is maintained by one person, so reports are handled on a best-effort basis
 
 In scope: the Allay application (REST API, WebSocket channels, web app), the published image and the default `compose.yaml` installation.
 
-Out of scope: vulnerabilities in Minecraft itself, Paper, Java, or the plugins and mods run on managed servers. Report those to their maintainers.
+Out of scope: vulnerabilities in Minecraft itself, Paper, Fabric, Forge, NeoForge, Java, or the plugins, mods and modpacks run on managed servers. Report those to their maintainers.

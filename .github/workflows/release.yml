@@ -79,7 +79,7 @@ jobs:
             ${{ env.IMAGE }}:latest
           labels: |
             org.opencontainers.image.source=https://github.com/pivattogui/allay
-            org.opencontainers.image.description=Self-hosted Minecraft server management
+            org.opencontainers.image.description=Self-hosted Minecraft server panel: Paper, Vanilla and modpacks, plugins from Modrinth, live console, metrics, file editor and scheduled backups
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ github.sha }}

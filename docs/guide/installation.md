@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example 
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ALLAY_VERSION` | `latest` | Image tag to run. Pin a release such as `1.0.0` and change it on purpose when you upgrade. |
+| `ALLAY_VERSION` | `latest` | Image tag to run. Pin a release such as `1.1.0` and change it on purpose when you upgrade. |
 | `ALLAY_HTTP_PORT` | `8080` | Host port for the panel. |
 | `ALLAY_ORIGIN` | empty | Public URL of the panel, needed only behind a TLS-terminating reverse proxy. |
 | `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | Host port range published for Minecraft servers and accepted for new ones. |

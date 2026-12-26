@@ -20,7 +20,7 @@
   </p>
 </div>
 
-https://github.com/user-attachments/assets/bc8ef1a0-570a-4ae4-8ee3-a21c3448de7c
+![Creating a server from the Cobblemon modpack, sped up: pick it on Modrinth, create it, and Allay installs it and starts it](docs/assets/plug-and-play.gif)
 
 Allay runs Paper, Vanilla and modpack servers on your own machine and gives you one web panel for everything around them: a live console, real-time metrics, plugins from Modrinth, a file editor and scheduled backups. It replaces the usual mix of SSH sessions, `screen`, cron jobs and backup scripts, while your worlds, backups and server JARs stay on infrastructure you control.
 
@@ -76,8 +76,10 @@ Open <http://localhost:8080>, create the administrator account, then create a se
 | Live console | Every server at a glance |
 |---|---|
 | ![Allay console for a running Paper server, with CPU, memory, players and uptime above the live log](docs/assets/console.webp) | ![Server list with three servers, their state, software, port, memory and uptime](docs/assets/servers.webp) |
-| **Create a server** | **Edit files in the browser** |
-| ![New server form with new world, backup and archive sources](docs/assets/create-server.webp) | ![File manager with server.properties open in the editor](docs/assets/file-editor.webp) |
+| **Start from a modpack** | **Plugins from Modrinth** |
+| ![New server form with the Modpack source chosen: Cobblemon Official Modpack 1.8.4 from Modrinth sets Fabric and Minecraft 1.21.1](docs/assets/create-server.webp) | ![Plugins of a Paper server: six jars from Modrinth, one disabled, LuckPerms offering an update](docs/assets/plugins.webp) |
+| **Modpacks install in the background** | **Edit files in the browser** |
+| ![Install steps for the Cobblemon modpack: the pack downloaded, 12 of 36 mods so far](docs/assets/modpack-install.webp) | ![File manager with server.properties open in the editor](docs/assets/file-editor.webp) |
 | **Backup and restore** | **Configure without SSH** |
 | ![Backups page with the automatic schedule and the archive list](docs/assets/backups.webp) | ![Server settings with identity, resources, version and automation sections](docs/assets/settings.webp) |
 
@@ -105,7 +107,7 @@ curl -fsSL https://raw.githubusercontent.com/pivattogui/allay/main/.env.example 
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLAY_VERSION` | `latest` | Image tag, such as `1.0.1`. Pin a version in production. |
+| `ALLAY_VERSION` | `latest` | Image tag, such as `1.1.0`. Pin a version in production. |
 | `ALLAY_HTTP_PORT` | `8080` | Host port for the panel. |
 | `ALLAY_ORIGIN` | empty | Public URL behind a TLS-terminating reverse proxy, e.g. `https://allay.example`. |
 | `MC_PORT_MIN` / `MC_PORT_MAX` | `25565` / `25575` | TCP port range published for Minecraft servers. |

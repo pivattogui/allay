@@ -67,8 +67,8 @@ body:
     id: minecraft
     attributes:
       label: Minecraft server
-      description: Software and version of the affected server, if the problem concerns one.
-      placeholder: "Paper 1.21.4"
+      description: Software and version of the affected server, if the problem concerns one, and the modpack and its version if it came from one.
+      placeholder: "Paper 1.21.11, or Fabric 1.21.1 from Cobblemon Official 1.8.4"
   - type: textarea
     id: logs
     attributes:
