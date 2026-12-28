@@ -5,6 +5,7 @@
 .github
 .scratch
 docs
+landing
 
 server/_build
 server/deps

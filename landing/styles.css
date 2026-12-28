@@ -1,0 +1,214 @@
+@import url("./tokens.css");
+@import url("./base.css");
+
+@font-face { font-family: "Host Grotesk"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/host-grotesk-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Host Grotesk"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/host-grotesk-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/atkinson-hyperlegible-mono-latin-400-normal.woff2") format("woff2"); }
+
+/* Shared */
+
+.skip { position: absolute; inset-inline-start: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); border-radius: var(--radius-control); background: var(--color-accent); color: var(--color-accent-ink); }
+.skip:focus-visible { top: var(--space-md); }
+
+code { font-size: 0.92em; color: var(--color-ink-2); }
+
+/* Page-load entrance: the app's rise-in, words 80ms apart, blocks after them. */
+.enter { animation: enter-fade var(--dur-enter) var(--ease-out) both; animation-delay: var(--enter-delay, 0ms); }
+.word { display: inline-block; animation-delay: calc(var(--i) * var(--stagger-word)); }
+
+@keyframes enter-fade {
+  from { opacity: 0; }
+}
+
+@keyframes enter-rise {
+  from { opacity: 0; translate: 0 12px; filter: blur(4px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .enter { animation-name: enter-rise; }
+}
+
+/* An icon that swaps on an infrequent state change, as web/'s IconSwap does. */
+.swap { display: grid; place-items: center; }
+.swap > * { grid-area: 1 / 1; transition: opacity var(--dur-swap) var(--ease-settle); }
+.swap__active, [data-active="true"] .swap__idle { opacity: 0; }
+[data-active="true"] .swap__active { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .swap > * { transition-property: opacity, filter, scale; }
+  .swap__active, [data-active="true"] .swap__idle { filter: blur(4px); scale: 0.25; }
+  [data-active="true"] .swap__active { filter: blur(0); scale: 1; }
+}
+
+.toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--color-frame); border-radius: var(--radius-control); background: var(--color-paper-2); color: var(--color-ink); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), scale var(--dur-press) var(--ease-out); }
+.toggle svg { fill: currentColor; }
+.toggle:not(:disabled):active { background: var(--color-hover); scale: 0.96; }
+html:not(.js) .toggle { display: none; }
+
+/* Controls that draw their own pressed state skip the browser's tap flash. */
+.toggle, .command__copy, .tabs__tab { -webkit-tap-highlight-color: transparent; }
+
+/* Backdrop: the app's isometric lattice, the "field" variant of web/'s Lattice, behind the opening */
+
+.backdrop { position: absolute; inset: 0 0 auto; height: calc(var(--opening) - var(--peek)); overflow: hidden; pointer-events: none; }
+.backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, var(--color-paper) 0%, var(--color-paper) 28%, var(--color-paper-60) 48%, var(--color-paper-0) 72%), linear-gradient(to bottom, var(--color-paper-0) 50%, var(--color-paper) 100%); }
+
+.backdrop__field { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 1664px; height: 960px; animation: enter-fade var(--dur-sweep) var(--ease-settle) both; }
+.backdrop__field > * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.backdrop__glints { fill: var(--color-ink); }
+/* The field is anchored to the right edge, so below 80rem the bright cells reach the text column:
+   there they blend into the lattice and never glint. */
+.backdrop__glints path { opacity: 0.15; }
+
+@media (min-width: 80rem) {
+  .backdrop__glints path { opacity: 0.45; }
+}
+
+@keyframes lattice-sweep {
+  from { opacity: 0; clip-path: inset(0 0 0 100%); }
+}
+
+/* Each cell lights once, in turn, and settles at the app's bright-cell opacity; the whole run ends
+   under five seconds, so it needs no pause control (WCAG 2.2.2). */
+@keyframes glint {
+  from { opacity: 0.06; }
+  60% { opacity: 0.6; }
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop__field { animation-name: lattice-sweep; }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 80rem) {
+  .backdrop__glints path { animation: glint var(--dur-glint) var(--ease-settle) both; animation-delay: calc(var(--glint-start) + var(--glint-order) * var(--stagger-glint)); }
+}
+
+/* Masthead */
+
+.masthead { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: var(--masthead); }
+
+.wordmark { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; font-size: var(--text-lg); font-weight: 500; text-decoration: none; color: var(--color-ink); border-radius: var(--radius-control); }
+.wordmark__mark { flex-shrink: 0; fill: var(--color-ink); }
+
+.masthead__nav { display: flex; gap: var(--space-2xs); }
+.masthead__nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--space-sm); border-radius: var(--radius-control); color: var(--color-muted); font-size: var(--text-sm); text-decoration: none; white-space: nowrap; transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
+.masthead__nav a:active { background: var(--color-raised); }
+
+main { position: relative; }
+
+/* Opening */
+
+.opening { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: calc(var(--opening) - var(--masthead) - var(--peek)); padding-block: var(--space-2xl) var(--space-xl); }
+
+.opening__text { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; max-width: 48rem; }
+
+.opening__title { max-width: 11ch; font-size: var(--text-display); line-height: 1.04; letter-spacing: var(--tracking-display); }
+
+.opening__lede { max-width: 40ch; font-size: var(--text-lead); line-height: 1.45; color: var(--color-muted); }
+
+.install { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; margin-top: var(--space-xs); }
+.install__next { min-height: 1lh; font-size: var(--text-sm); color: var(--color-muted); }
+
+.command { position: relative; border: 1px solid var(--color-rule); border-radius: var(--radius-panel); background: var(--color-paper-2); }
+
+/* The end padding keeps every command clear of the copy button. */
+.command__code { margin: 0; padding-block: var(--space-md); padding-inline: var(--space-lg) calc(var(--space-2xl) - var(--space-xs)); overflow-x: auto; font-size: var(--text-sm); line-height: 1.75; color: var(--color-ink-2); scrollbar-width: thin; }
+.command__code code { display: block; font-size: inherit; color: inherit; white-space: normal; }
+.command__code:focus-visible { outline-offset: -2px; }
+
+/* One command per line with a hanging indent, so a wrapped command continues under itself.
+   The prompt is generated: it is never copied or selected, and screen readers skip it. */
+.command__line { display: block; padding-inline-start: 2ch; text-indent: -2ch; white-space: pre; }
+.command__line::before { content: "$"; content: "$" / ""; margin-inline-end: 1ch; color: var(--color-faint); }
+
+/* Inset 6px with the control radius keeps the corner concentric with the panel radius around it.
+   The block's own fill lets scrolled commands pass under the button on narrow screens. */
+.command__copy { position: absolute; inset-block-start: calc(var(--space-2xs) + var(--space-3xs)); inset-inline-end: calc(var(--space-2xs) + var(--space-3xs)); display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--color-paper-2); color: var(--color-muted); cursor: pointer; transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), scale var(--dur-press) var(--ease-out); }
+.command__copy svg { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.command__copy[data-active="true"] { color: var(--color-ink); }
+.command__copy:not(:disabled):active { background: var(--color-raised); scale: 0.96; }
+html:not(.js) .command__copy { display: none; }
+
+/* The recording of the panel, aligned to the text column and framed like the showcase. */
+.demo { position: relative; margin: 0; overflow: hidden; border: 1px solid var(--color-frame); border-radius: var(--radius-panel); background: var(--color-paper); }
+.demo video { width: 100%; }
+.demo .toggle { position: absolute; inset-inline-end: var(--space-sm); inset-block-end: var(--space-sm); }
+
+/* Showcase */
+
+.showcase { padding-block: var(--section-gap-s); }
+
+.showcase__inner { display: flex; flex-direction: column; align-items: center; gap: var(--space-xl); }
+
+/* Revealed once, the first time it scrolls into view; visible by default without script. */
+.js .showcase[data-reveal] .showcase__inner > * { opacity: 0; transition: opacity var(--dur-reveal) var(--ease-out); }
+.js .showcase[data-reveal] .showcase__inner > :nth-child(2) { transition-delay: var(--stagger-block); }
+.js .showcase.is-in .showcase__inner > * { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .showcase[data-reveal] .showcase__inner > * { translate: 0 16px; filter: blur(4px); transition-property: opacity, translate, filter; }
+  .js .showcase.is-in .showcase__inner > * { translate: 0 0; filter: none; }
+}
+
+.tabs { position: relative; isolation: isolate; display: inline-flex; gap: var(--space-2xs); max-width: 100%; padding: var(--space-2xs); overflow-x: auto; border: 1px solid var(--color-rule); border-radius: var(--radius-switcher); background: var(--color-paper-2); scrollbar-width: none; }
+html:not(.js) .tabs { display: none; }
+
+/* One indicator travels between tabs; script sets its clip to the selected tab. */
+.tabs__glider { position: absolute; inset-block: 0; inset-inline-start: 0; z-index: -1; width: var(--glider-width, 100%); background: var(--color-raised); clip-path: var(--glider-clip, inset(0 100% 100% 0)); pointer-events: none; }
+.tabs.is-gliding .tabs__glider { transition: clip-path var(--dur-glide) var(--ease-settle); }
+
+.tabs__tab { flex-shrink: 0; min-height: 44px; padding: 0 var(--space-md); border: 0; border-radius: var(--radius-chip); background: transparent; color: var(--color-muted); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-micro) var(--ease-out); }
+.tabs__tab[aria-selected="true"] { color: var(--color-ink); }
+.tabs__tab:focus-visible { outline-offset: 0; }
+
+.views { display: grid; row-gap: var(--space-2xl); width: 100%; max-width: 65rem; }
+
+.view { display: flex; flex-direction: column; gap: var(--space-md); margin: 0; min-width: 0; }
+/* Every panel shares one grid cell, so the section keeps the tallest panel's height and switching tabs never moves the page below. */
+.js .view { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity var(--dur-view) var(--ease-out), visibility 0s linear var(--dur-view); }
+.js .view[data-active] { opacity: 1; visibility: visible; transition: opacity var(--dur-view) var(--ease-out), visibility 0s; }
+.view:focus-visible { outline-offset: 8px; border-radius: var(--radius-panel); }
+.view figcaption { font-size: var(--text-sm); color: var(--color-muted); }
+
+.view__frame { width: 100%; border: 1px solid var(--color-frame); border-radius: var(--radius-panel); background: var(--color-paper); }
+/* The recording already shows the panel's own border and radius, so it takes no frame. */
+.view__frame--film { position: relative; border: 0; border-radius: 0; background: transparent; }
+.view__frame--film video { width: 100%; }
+.view__frame--film .toggle { position: absolute; inset-inline-end: var(--space-sm); inset-block-end: var(--space-sm); }
+
+/* Footer */
+
+.footer__inner { padding-block: var(--space-xl); border-top: 1px solid var(--color-rule); }
+
+.footer__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); }
+
+.footer__links { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); margin: 0; padding: 0; list-style: none; }
+.footer__links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-muted); font-size: var(--text-sm); text-decoration: none; white-space: nowrap; transition: color var(--dur-micro) var(--ease-out); }
+
+.footer__legal { margin-top: var(--space-md); font-size: var(--text-xs); color: var(--color-faint); }
+
+/* Hover, only where a pointer can hover, so a tap never leaves a stuck state */
+
+@media (hover: hover) {
+  .masthead__nav a:hover { color: var(--color-ink); background: var(--color-hover); }
+  .command__copy:hover { background: var(--color-hover); color: var(--color-ink); }
+  .toggle:hover { background: var(--color-raised); color: var(--color-ink); }
+  .tabs__tab:hover { color: var(--color-ink); }
+  .footer__links a:hover { color: var(--color-ink); text-decoration: underline; }
+}
+
+/* Narrow screens */
+
+@media (max-width: 85rem) {
+  .command__code { font-size: var(--text-xs); }
+}
+
+@media (max-width: 60rem) {
+  .backdrop::after { background: linear-gradient(to bottom, var(--color-paper-60) 0%, var(--color-paper-92) 60%, var(--color-paper) 100%); }
+}
+
+@media (max-width: 40rem) {
+  .command__code { padding-inline-start: var(--space-md); }
+  .command__line { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
