@@ -1,0 +1,54 @@
+/*
+ * Values mirror web/src/index.css and web/tailwind.config.js, so the landing
+ * page reads as the same product as the panel. Change them together.
+ */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.375rem;
+  --text-display: clamp(2.75rem, 3.6vw + 1.25rem, 5rem);
+  --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+
+  /* web/ uses Tailwind's ease-out for state changes and its "settle" curve for things with weight. */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1); --ease-settle: cubic-bezier(0.2, 0, 0, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-press: 150ms; --dur-view: 150ms; --dur-enter: 300ms; --dur-swap: 300ms; --dur-glide: 400ms; --dur-reveal: 400ms; --dur-sweep: 1200ms;
+  --stagger-word: 80ms; --stagger-block: 100ms;
+  --dur-glint: 1200ms; --glint-start: 600ms; --stagger-glint: 300ms;
+
+  --masthead: 72px; --opening: min(100svh, 60rem); --peek: 160px;
+  --container: 1376px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  --color-paper: #000000;
+  --color-paper-2: #0a0a0a;
+  --color-paper-3: #050505;
+  --color-raised: #1a1a1a;
+  --color-hover: #141414;
+  --color-rule: #1f1f1f;
+  --color-rule-strong: #5e5e5e;
+  --color-frame: #2a2a2a;
+  --color-ink: #ededed;
+  --color-ink-2: #c2c2c2;
+  --color-muted: #a1a1a1;
+  --color-faint: #7c7c7c;
+  --color-ok: #61cb7c;
+  --color-ok-soft: #162519;
+  --color-ok-border: #24452c;
+  --color-accent: #ededed;
+  --color-accent-ink: #000000;
+  --color-accent-hover: #c2c2c2;
+  --color-focus: #ededed;
+  --color-paper-0: rgb(0 0 0 / 0);
+  --color-paper-60: rgb(0 0 0 / 0.6);
+  --color-paper-92: rgb(0 0 0 / 0.92);
+
+  --font-display: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --radius-chip: 4px; --radius-control: 6px; --radius-switcher: 8px; --radius-card: 10px; --radius-panel: 12px; --radius-pill: 999px;
+  --rule-hair: 1px; --shadow-card: none;
+  --tracking-display: -0.02em;
+
+  color-scheme: dark;
+}

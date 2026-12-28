@@ -14,6 +14,7 @@ The supported production topology is a single Allay application node. Runtime ow
 |---|---|---:|---|
 | `server/` | Elixir 1.18, Phoenix 1.8, Ecto, Oban | 4000 | API, Channels, jobs, and OTP orchestration |
 | `web/` | React 19, Vite, TanStack Query, Zustand | 5173 | Browser application, served by Phoenix in production |
+| `landing/` | Static HTML and CSS | 8090 | Project landing page; not part of the release image |
 
 ## Development commands
 
@@ -25,6 +26,7 @@ The root `Makefile` wraps the common workflows:
 make setup    # start PostgreSQL (compose.dev.yaml), mix setup, pnpm install
 make server   # Phoenix on :4000
 make web      # Vite on :5173, proxying /api and /socket to :4000
+make landing  # the static landing page on :8090
 make check    # every validation CI runs
 make image    # build the release image locally
 ```
@@ -108,6 +110,7 @@ The version exists only in that input: the workflow passes it to the `Dockerfile
 - Commit `mix.lock` with backend dependency changes.
 - Commit `web/pnpm-lock.yaml` with frontend dependency changes.
 - Keep Node.js tooling inside `web/`; do not add a root package or pnpm workspace.
+- Keep `landing/` free of build tooling and dependencies. Its colours, fonts and motion values mirror `web/src/index.css` and `web/src/components/ui`, and its screenshots are copies of `docs/assets/`; refresh them together.
 - Change toolchain versions in `.tool-versions`, the matching `Dockerfile` arguments, and `packageManager` together.
 - Keep generated frontend `dist/`, `server/priv/static/`, and local backend `_build/`, `deps/`, and PLTs out of commits.
 - Use English for code, identifiers, comments, documentation, and commit messages.
