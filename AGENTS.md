@@ -14,7 +14,7 @@ The supported production topology is a single Allay application node. Runtime ow
 |---|---|---:|---|
 | `server/` | Elixir 1.18, Phoenix 1.8, Ecto, Oban | 4000 | API, Channels, jobs, and OTP orchestration |
 | `web/` | React 19, Vite, TanStack Query, Zustand | 5173 | Browser application, served by Phoenix in production |
-| `landing/` | Static HTML and CSS | 8090 | Project landing page; not part of the release image |
+| `landing/` | Static HTML and CSS | 8090 | Project landing page, published to GitHub Pages by `.github/workflows/landing.yml`; not part of the release image |
 
 ## Development commands
 
